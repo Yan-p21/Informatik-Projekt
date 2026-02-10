@@ -109,7 +109,17 @@ yarn-error.log
 
 # PlatformIO
 # Ignoriere PlatformIO-Projektdateien
+Zone.Identifier*
+*Zone.Identifier*
+
 /esp32/.pio/
 /esp32/.vscode/
 /esp32/.idea/
 /esp32/.clangd/
+
+/arduino/.pio/
+/arduino/.vscode/
+/arduino/.idea/
+/arduino/.clangd/
+
+**/*.zip
