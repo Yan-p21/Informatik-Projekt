@@ -53,6 +53,10 @@ public class UserController implements HttpController{
         router.post("/api/register").handler(this::handleRegister);
         //Login
         router.post("/api/login").handler(this::handleLogin);
+        // RFID für Benutzer setzen
+        router.post("/api/user/rfid").handler(this::handleSetRfid);
+        // RFID von Benutzer entfernen
+        router.delete("/api/user/rfid").handler(this::handleRemoveRfid);
 
     }
 
@@ -169,6 +173,72 @@ public class UserController implements HttpController{
                     ctx.response().setStatusCode(401).end("Invalid credentials");
                 } else {
                     ctx.response().setStatusCode(200).end("Login successful");
+                }
+            });
+    }
+
+    private void handleSetRfid(RoutingContext ctx) {
+
+        // Request-Body als JSON lesen
+        JsonObject body = ctx.body().asJsonObject();
+
+        // Werte aus JSON extrahieren
+        String username = body.getString("username");
+        String rfidUid = body.getString("rfid_uid");
+
+        // Validierung: beide Felder müssen vorhanden sein
+        if (username == null || rfidUid == null || username.isBlank() || rfidUid.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username and RFID required");
+            return;
+        }
+
+        // Prüfen, ob RFID bereits vergeben ist
+        db.preparedQuery("SELECT id FROM users WHERE rfid_uid = ?")
+            .execute(Tuple.of(rfidUid), ar -> {
+
+                if (ar.failed()) {
+                    ctx.response().setStatusCode(500).end("DB error");
+                    return;
+                }
+
+                // Wenn Ergebnis > 0 → RFID existiert bereits
+                if (ar.result().size() > 0) {
+                    ctx.response().setStatusCode(409).end("RFID already assigned");
+                    return;
+                }
+
+                // RFID dem Benutzer zuweisen
+                db.preparedQuery("UPDATE users SET rfid_uid = ? WHERE username = ?")
+                    .execute(Tuple.of(rfidUid, username), updAr -> {
+
+                        if (updAr.failed()) {
+                            ctx.response().setStatusCode(500).end("Update failed");
+                        } else {
+                            ctx.response().setStatusCode(200).end("RFID set");
+                        }
+                    });
+            });
+    }
+
+    private void handleRemoveRfid(RoutingContext ctx) {
+
+        JsonObject body = ctx.body().asJsonObject();
+        String username = body.getString("username");
+
+        // Validierung
+        if (username == null || username.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username required");
+            return;
+        }
+
+        // RFID auf NULL setzen
+        db.preparedQuery("UPDATE users SET rfid_uid = NULL WHERE username = ?")
+            .execute(Tuple.of(username), updAr -> {
+
+                if (updAr.failed()) {
+                    ctx.response().setStatusCode(500).end("Update failed");
+                } else {
+                    ctx.response().setStatusCode(200).end("RFID removed");
                 }
             });
     }
