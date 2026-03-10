@@ -51,6 +51,8 @@ public class UserController implements HttpController{
 
         // Benutzer registrieren
         router.post("/api/register").handler(this::handleRegister);
+        //Login
+        router.post("/api/login").handler(this::handleLogin);
 
     }
 
@@ -136,6 +138,40 @@ public class UserController implements HttpController{
         }
     }
 
+
+    private void handleLogin(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+
+        String username = body.getString("username");
+        String password = body.getString("password");
+
+        // Validierung
+        if (username == null || password == null || username.isBlank() || password.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username and password required");
+            return;
+        }
+
+        String passwordHash = hashPassword(password); // Passwort hashen
+
+        // Benutzer mit gegebenem Benutzernamen und Passwort-Hash suchen
+        db.preparedQuery("SELECT id FROM users WHERE username = ? AND password_hash = ?")
+            .execute(Tuple.of(username, passwordHash), ar -> {
+
+                // Fehler bei DB-Abfrage
+                if (ar.failed()) {
+                    ctx.response().setStatusCode(500).end("DB error");
+                    return;
+                }
+
+                // Wenn kein Treffer in db → ungültige Anmeldedaten
+                // else → erfolgreiche Anmeldung
+                if (ar.result().size() == 0) {
+                    ctx.response().setStatusCode(401).end("Invalid credentials");
+                } else {
+                    ctx.response().setStatusCode(200).end("Login successful");
+                }
+            });
+    }
 
 
 }
