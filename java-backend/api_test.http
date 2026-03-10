@@ -1,0 +1,10 @@
+## register user
+POST http://localhost:8080/api/register
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "password": "testpassword",
+    "rfid_uid": "ivan123",
+    "display_name": "Iv"
+}
