@@ -8,3 +8,12 @@ Content-Type: application/json
     "rfid_uid": "ivan123",
     "display_name": "Iv"
 }
+
+### login user
+POST http://localhost:8080/api/login
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "password": "testpassword"
+}
