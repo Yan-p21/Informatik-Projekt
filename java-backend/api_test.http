@@ -17,3 +17,12 @@ Content-Type: application/json
     "username": "ivan",
     "password": "testpassword"
 }
+
+### set/update rfid for user
+POST http://localhost:8080/api/user/rfid
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "rfid_uid": "new123"
+}
