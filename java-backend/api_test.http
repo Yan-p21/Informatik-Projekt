@@ -26,3 +26,11 @@ Content-Type: application/json
     "username": "ivan",
     "rfid_uid": "new123"
 }
+
+### remove rfid from user
+DELETE http://localhost:8080/api/user/rfid
+Content-Type: application/json
+
+{
+    "username": "ivan"
+}

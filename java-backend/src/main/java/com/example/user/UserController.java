@@ -55,7 +55,8 @@ public class UserController implements HttpController{
         router.post("/api/login").handler(this::handleLogin);
         // RFID für Benutzer setzen
         router.post("/api/user/rfid").handler(this::handleSetRfid);
-
+        // RFID von Benutzer entfernen
+        router.delete("/api/user/rfid").handler(this::handleRemoveRfid);
 
     }
 
@@ -216,6 +217,29 @@ public class UserController implements HttpController{
                             ctx.response().setStatusCode(200).end("RFID set");
                         }
                     });
+            });
+    }
+
+    private void handleRemoveRfid(RoutingContext ctx) {
+
+        JsonObject body = ctx.body().asJsonObject();
+        String username = body.getString("username");
+
+        // Validierung
+        if (username == null || username.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username required");
+            return;
+        }
+
+        // RFID auf NULL setzen
+        db.preparedQuery("UPDATE users SET rfid_uid = NULL WHERE username = ?")
+            .execute(Tuple.of(username), updAr -> {
+
+                if (updAr.failed()) {
+                    ctx.response().setStatusCode(500).end("Update failed");
+                } else {
+                    ctx.response().setStatusCode(200).end("RFID removed");
+                }
             });
     }
 
