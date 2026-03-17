@@ -15,6 +15,8 @@ import com.example.user.UserController;
 import com.example.player.PlayerController;
 import com.example.player.PlayerRepository;
 import com.example.player.PlayerService;
+import com.example.lobby.Lobby;
+import com.example.lobby.LobbyController;
 
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
@@ -63,6 +65,7 @@ public class MainVerticle extends AbstractVerticle {
          // Klassen erstellen
         PlayerRepository playerRepository = new PlayerRepository(pool);
         PlayerService playerService = new PlayerService(vertx, playerRepository);
+        Lobby lobby = new Lobby(vertx, vertx.eventBus());
        
 
         final List<HttpController> controllers = List.of(
@@ -70,7 +73,8 @@ public class MainVerticle extends AbstractVerticle {
 
                 // controller für Benutzer-Management (Registrierung, Login, Rfid, etc.)
                 new UserController(vertx),
-                 new PlayerController(vertx, playerService)  
+                new PlayerController(vertx, playerService),
+                new LobbyController(vertx, lobby, pool)
         );
 
         controllers.forEach(it -> it.registerRoutes(httpVerticle.router));
