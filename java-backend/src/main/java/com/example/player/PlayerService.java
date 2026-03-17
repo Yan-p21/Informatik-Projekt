@@ -24,5 +24,8 @@ public class PlayerService {
     public void registerController(RoutingContext ctx) {
         repository.registerController(ctx);
     }
+    public void rfidLogin(RoutingContext ctx) {
+        repository.rfidLogin(ctx);
+    }
 
 }

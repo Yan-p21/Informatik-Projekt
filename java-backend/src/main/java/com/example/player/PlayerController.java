@@ -15,11 +15,15 @@ public class PlayerController implements HttpController {
     @Override
     public void registerRoutes(Router router) {
         router.post("/api/controller/register").handler(this::handleRegisterController);
+         router.post("/api/controller/rfid-login").handler(this::handleControllerRfidLogin);
     }
 
      private void handleRegisterController(RoutingContext ctx) {
         service.registerController(ctx);
     }
 
+    private void handleControllerRfidLogin(RoutingContext ctx) {
+        service.rfidLogin(ctx);
+    }
 }  
 
