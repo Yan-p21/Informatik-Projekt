@@ -50,3 +50,13 @@ Content-Type: application/json
      "controllerType": "WEB",
      "user_id": null
 }
+
+### Register controller (HARDWARE)
+### Erwartet: 201 + JSON mit controller_id
+POST {{baseurl}}/api/controller/register
+Content-Type: application/json
+
+{
+     "controllerType": "HARDWARE",
+     "user_id": null
+}
