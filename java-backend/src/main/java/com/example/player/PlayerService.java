@@ -38,6 +38,15 @@ public class PlayerService {
     public void getControllers(RoutingContext ctx) {
         repository.getControllers(ctx);
     }
+    public void updateHeartbeatByControllerId(String controllerId) {
+        repository.updateHeartbeatByControllerId(controllerId);
+    }
+    public void registerControllerFromMqtt(String controllerId, String controllerType) {
+        repository.registerControllerFromMqtt(controllerId, controllerType);
+    }
+    public void checkOfflineControllers() {
+        repository.checkOfflineControllers();
+    }
 
 
 }
