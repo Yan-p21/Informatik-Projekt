@@ -68,11 +68,10 @@ Content-Type: application/json
 {
     "controller_id": "test123"
 }
-
-<<<<<<< HEAD
 ### Get lobby info
 GET {{baseurl}}/api/lobby
-=======
+
+
 ### Bind controller to user
 ### Erwartet: 200 + JSON mit ok=true, user_id, controller_id
 POST {{baseurl}}/api/controller/bind
@@ -87,5 +86,4 @@ Content-Type: application/json
 ### Erwartet: 200 + JSON mit Liste von Controllern
 GET {{baseurl}}/api/controllers
 
-# Hinweis: Ersetze <controller_id> durch eine gültige controller_id aus der Registrierung!
->>>>>>> 8603c7c (binden ein user zu controller und liefert aller controller)
+
