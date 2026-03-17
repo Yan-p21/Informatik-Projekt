@@ -185,6 +185,120 @@ public class PlayerRepository {
             ctx.response().setStatusCode(200).end("Heartbeat updated");
         });
     }
+    
+    public void bindController(RoutingContext ctx) {
+    JsonObject body = ctx.body().asJsonObject();
+    
+    Long userId = body.getLong("user_id");
+    String controllerId = body.getString("controller_id");
+
+    if (userId == null || controllerId == null) {
+        ctx.response().setStatusCode(400).end("user_id and controller_id required");
+        return;
+    }
+
+    bindUserToController(userId, controllerId, ctx);
+    }
+
+    private void bindUserToController(Long userId, String controllerId, RoutingContext ctx) {
+    // 1) Controller prüfen
+    db.preparedQuery("""
+        SELECT status, assigned_user_id 
+        FROM controllers 
+        WHERE controller_id = ?
+    """).execute(Tuple.of(controllerId), ar1 -> {
+        if (ar1.failed() || !ar1.result().iterator().hasNext()) {
+            ctx.response().setStatusCode(404).end("Controller not found");
+            return;
+        }
+
+        Row ctrl = ar1.result().iterator().next();
+        String status = ctrl.getString("status");
+        Long assignedUser = ctrl.getLong("assigned_user_id");
+
+        if ("OFFLINE".equals(status)) {
+            ctx.response().setStatusCode(409).end("Controller offline");
+            return;
+        }
+
+        if (assignedUser != null && !assignedUser.equals(userId)) {
+            ctx.response().setStatusCode(409).end("Controller already in use");
+            return;
+        }
+         // 2) Mehrfach-Login prüfen
+        db.preparedQuery("""
+            SELECT COUNT(*) AS cnt 
+            FROM controllers 
+            WHERE assigned_user_id = ? 
+              AND controller_id <> ? 
+              AND status <> 'OFFLINE'
+        """).execute(Tuple.of(userId, controllerId), ar2 -> {
+            if (ar2.failed()) {
+                ctx.response().setStatusCode(500).end("DB error");
+                return;
+            }
+
+            long count = ar2.result().iterator().next().getLong("cnt");
+            if (count > 0) {
+                ctx.response().setStatusCode(409).end("User already active on another controller");
+                return;
+            }
+
+            // 3) Binden
+            db.preparedQuery("""
+                UPDATE controllers 
+                SET assigned_user_id = ?, status = 'ASSIGNED', last_seen_at = NOW()
+                WHERE controller_id = ?
+            """).execute(Tuple.of(userId, controllerId), ar3 -> {
+                if (ar3.failed()) {
+                    ctx.response().setStatusCode(500).end("DB error");
+                    return;
+                }
+
+                ctx.response()
+                    .putHeader("Content-Type", "application/json")
+                    .setStatusCode(200)
+                    .end(new JsonObject()
+                     .put("ok", true)
+                     .put("user_id", userId)
+                     .put("controller_id", controllerId)
+                     .encode());
+            });
+        });
+    });
+    }
+    // Alle Controller zurückgeben, außer OFFLINE, sortiert nach last_seen_at
+    public void getControllers(RoutingContext ctx) {
+        String sql = """
+            SELECT controller_id, controller_type, status, assigned_user_id
+            FROM controllers
+            WHERE status != 'OFFLINE'
+            ORDER BY last_seen_at DESC
+            """;
+
+        db.preparedQuery(sql).execute(ar -> {
+            if (ar.failed()) {
+                logger.error("DB error while fetching controllers: {}", ar.cause().getMessage());
+                ctx.response().setStatusCode(500).end("DB error");
+                return;
+            }
+
+            JsonArray controllers = new JsonArray();
+            for (Row row : ar.result()) {
+                controllers.add(new JsonObject()
+                    .put("controller_id", row.getString("controller_id"))
+                    .put("controller_type", row.getString("controller_type"))
+                    .put("status", row.getString("status"))
+                    .put("assigned_user_id", row.getLong("assigned_user_id"))
+                );
+            }
+
+            ctx.response()
+                .putHeader("Content-Type", "application/json")
+                .setStatusCode(200)
+                .end(new JsonObject().put("controllers", controllers).encode());
+        });
+    }
 
 
 }
