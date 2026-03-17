@@ -28,4 +28,8 @@ public class PlayerService {
         repository.rfidLogin(ctx);
     }
 
+    public void heartbeat(RoutingContext ctx) {
+        repository.updateHeartbeat(ctx);
+    }
+
 }

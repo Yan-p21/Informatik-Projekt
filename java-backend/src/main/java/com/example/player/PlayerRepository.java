@@ -151,4 +151,40 @@ public class PlayerRepository {
         });
     }
 
+     public void updateHeartbeat(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        if (body == null) {
+            ctx.response().setStatusCode(400).end("JSON body required");
+            return;
+        }
+
+        String controllerId = body.getString("controller_id");
+        if (controllerId == null || controllerId.isBlank()) {
+            ctx.response().setStatusCode(400).end("controller_id required");
+            return;
+        }
+
+        // UPSERT: Controller anlegen falls nicht vorhanden, sonst aktualisieren
+        String sql = """
+            INSERT INTO controllers (controller_id, controller_type, status, last_seen_at)
+            VALUES (?, 'WEB', 'FREE', NOW())
+            ON DUPLICATE KEY UPDATE
+                last_seen_at = NOW(),
+                status = CASE
+                    WHEN assigned_user_id IS NULL THEN 'FREE'
+                    ELSE 'ASSIGNED'
+                END
+            """;
+        db.preparedQuery(sql).execute(Tuple.of(controllerId), ar -> {
+            if (ar.failed()) {
+                logger.error("DB error while updating heartbeat: {}", ar.cause().getMessage());
+                ctx.response().setStatusCode(500).end("DB error");
+                return;
+            }
+
+            ctx.response().setStatusCode(200).end("Heartbeat updated");
+        });
+    }
+
+
 }

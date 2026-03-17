@@ -60,3 +60,11 @@ Content-Type: application/json
      "controllerType": "HARDWARE",
      "user_id": null
 }
+
+### Heartbeat-Check für Player
+POST {{baseurl}}/api/player/heartbeat
+Content-Type: application/json
+
+{
+    "controller_id": "test123"
+}
