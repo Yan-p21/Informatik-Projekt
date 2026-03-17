@@ -31,5 +31,13 @@ public class PlayerService {
     public void heartbeat(RoutingContext ctx) {
         repository.updateHeartbeat(ctx);
     }
+    public void bindController(RoutingContext ctx) {
+        repository.bindController(ctx);
+    }
+
+    public void getControllers(RoutingContext ctx) {
+        repository.getControllers(ctx);
+    }
+
 
 }
