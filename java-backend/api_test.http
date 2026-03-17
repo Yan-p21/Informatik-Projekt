@@ -68,3 +68,6 @@ Content-Type: application/json
 {
     "controller_id": "test123"
 }
+
+### Get lobby info
+GET {{baseurl}}/api/lobby
