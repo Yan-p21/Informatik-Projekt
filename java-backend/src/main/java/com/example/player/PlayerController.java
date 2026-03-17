@@ -16,6 +16,7 @@ public class PlayerController implements HttpController {
     public void registerRoutes(Router router) {
         router.post("/api/controller/register").handler(this::handleRegisterController);
          router.post("/api/controller/rfid-login").handler(this::handleControllerRfidLogin);
+         router.post("/api/player/heartbeat").handler(this::handleHeartbeat);
     }
 
      private void handleRegisterController(RoutingContext ctx) {
@@ -24,6 +25,9 @@ public class PlayerController implements HttpController {
 
     private void handleControllerRfidLogin(RoutingContext ctx) {
         service.rfidLogin(ctx);
+    }
+     private void handleHeartbeat(RoutingContext ctx) {
+        service.heartbeat(ctx);
     }
 }  
 
