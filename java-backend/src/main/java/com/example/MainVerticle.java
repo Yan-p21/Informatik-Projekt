@@ -12,11 +12,15 @@ import com.example.http.HttpServerVerticle;
 import com.example.mqtt.MqttVerticle;
 import com.example.object.ObjectController;
 import com.example.user.UserController;
+import com.example.player.PlayerController;
+import com.example.player.PlayerRepository;
+import com.example.player.PlayerService;
 
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
+import io.vertx.jdbcclient.JDBCPool;
 
 public class MainVerticle extends AbstractVerticle {
 
@@ -54,12 +58,19 @@ public class MainVerticle extends AbstractVerticle {
     }
 
     private void setupHttpVerticle(HttpServerVerticle httpVerticle) {
+         JDBCPool pool = DatabaseClient.getInstance();
+
+         // Klassen erstellen
+        PlayerRepository playerRepository = new PlayerRepository(pool);
+        PlayerService playerService = new PlayerService(vertx, playerRepository);
+       
 
         final List<HttpController> controllers = List.of(
                 new ObjectController(vertx),
 
                 // controller für Benutzer-Management (Registrierung, Login, Rfid, etc.)
-                new UserController(vertx)
+                new UserController(vertx),
+                 new PlayerController(vertx, playerService)  
         );
 
         controllers.forEach(it -> it.registerRoutes(httpVerticle.router));

@@ -1,5 +1,6 @@
+@baseurl=http://localhost:8080/
 ## register user
-POST http://localhost:8080/api/register
+POST {{baseurl}}api/register
 Content-Type: application/json
 
 {
@@ -10,7 +11,7 @@ Content-Type: application/json
 }
 
 ### login user
-POST http://localhost:8080/api/login
+POST {{baseurl}}api/login
 Content-Type: application/json
 
 {
@@ -19,7 +20,7 @@ Content-Type: application/json
 }
 
 ### set/update rfid for user
-POST http://localhost:8080/api/user/rfid
+POST {{baseurl}}api/user/rfid
 Content-Type: application/json
 
 {
@@ -28,9 +29,24 @@ Content-Type: application/json
 }
 
 ### remove rfid from user
-DELETE http://localhost:8080/api/user/rfid
+DELETE {{baseurl}}api/user/rfid
 Content-Type: application/json
 
 {
     "username": "ivan"
+}
+
+
+### ==================================================
+### CONTROLLERS / PLAYER DEVICE
+### ==================================================
+
+### Register controller (WEB or HARDWARE)
+### Erwartet: 201 + JSON mit controller_id
+POST {{baseurl}}/api/controller/register
+Content-Type: application/json
+
+{
+     "controllerType": "WEB",
+     "user_id": null
 }
