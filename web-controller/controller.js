@@ -12,6 +12,26 @@ if (!controllerId) {
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
 }
 controllerIdElement.innerText = controllerId;
+    // HEARTBEAT SENDER 
+// Sendet alle 10 Sekunden einen Heartbeat an das Backend
+function sendHeartbeat() {
+    fetch(apiUrl('/api/player/heartbeat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ controller_id: controllerId })
+    })
+    .then(r => {
+        if (r.ok) {
+            console.log(' Heartbeat gesendet (Status:', r.status, ')');
+        } else {
+            console.warn(' Heartbeat fehlgeschlagen:', r.status);
+        }
+    })
+    .catch(e => console.error(' Heartbeat Error:', e));
+}
+// Heartbeat sofort senden und dann alle 10 Sekunden wiederholen
+sendHeartbeat();
+setInterval(sendHeartbeat, 10000);
 
 // Connect to Mosquitto server, subscribe and receive messages on topic 'game/#'
 // https://github.com/mqttjs/MQTT.js
