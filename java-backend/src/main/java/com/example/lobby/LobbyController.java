@@ -1,41 +1,99 @@
 package com.example.lobby;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
 
 import com.example.http.HttpController;
-import io.vertx.core.Vertx;
+import com.example.player.PlayerState;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
-import io.vertx.jdbcclient.JDBCPool;
-import io.vertx.sqlclient.Row;
-import io.vertx.sqlclient.Tuple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class LobbyController implements HttpController {
     private static final Logger logger = LoggerFactory.getLogger(LobbyController.class);
     private final Lobby lobby;
-    private final JDBCPool db;
-    private final Vertx vertx;
 
-    public LobbyController(Vertx vertx, Lobby lobby, JDBCPool db) {
+    public LobbyController(Lobby lobby) {
         this.lobby = lobby;
-        this.db = db;
-        this.vertx = vertx;
     }
 
     @Override
     public void registerRoutes(Router router) {
         router.get("/api/lobby").handler(this::handleGetLobby);
+        router.post("/api/lobby/join").handler(this::handleJoinLobby);
+
     }
 
+    // API handler to get current lobby state
     private void handleGetLobby(RoutingContext ctx) {
         ctx.response()
             .putHeader("content-type", "application/json")
             .end(new JsonObject().put("players", lobby.getLobbySnapshot()).encode());
+    }
+
+    // API handler for a player joining the lobby
+    private void handleJoinLobby(RoutingContext ctx) {
+
+        // Parse and validate input
+        JsonObject body = ctx.body().asJsonObject();
+        if (body == null) {
+            ctx.response().setStatusCode(400).end("JSON body required");
+            return;
+        }
+
+        String username = body.getString("username");
+        String controllerId = body.getString("controllerId");
+        if (controllerId == null || controllerId.isBlank()) {
+            controllerId = body.getString("controller_id");
+        }
+
+        if (username == null || controllerId == null || username.isBlank() || controllerId.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username and controllerId required");
+            return;
+        }
+
+        username = username.trim(); // sanitize input
+        controllerId = controllerId.trim();
+
+        // Check if user is already in lobby with a different controllerId
+        String currentControllerId = lobby.getPlayerControllerId(username);
+        if (lobby.isPlayerConnected(username)
+                && currentControllerId != null
+                && !currentControllerId.equals(controllerId)) {
+            ctx.response().setStatusCode(409).end("User already active in lobby");
+            return;
+        }
+
+        // Add or update player in lobby
+
+        // If it's a new player and lobby is full, reject the request
+        boolean isNewPlayer = currentControllerId == null;
+        if (isNewPlayer && lobby.getLobbySnapshot().size() >= lobby.getMaxPlayers()) {
+            ctx.response().setStatusCode(409).end("Lobby is full");
+            return;
+        }
+
+        // Create or update player state and mark as connected
+        PlayerState playerState = new PlayerState(username, controllerId);
+        playerState.setConnected(true);
+        lobby.addPlayer(playerState);
+
+        logger.info("Player '{}' joined lobby with controller '{}'", username, controllerId);
+
+        // Respond with the player's lobby state
+        JsonObject response = new JsonObject()
+                .put("ok", true)
+                .put("username", username)
+                .put("controllerId", controllerId)
+            .put("controller_id", controllerId)
+                .put("connected", true)
+                .put("joinedAt", LocalDateTime.now().toString());
+
+        ctx.response()
+            .putHeader("content-type", "application/json")
+            .setStatusCode(isNewPlayer ? 201 : 200)
+            .end(response.encode());
+
     }
 }

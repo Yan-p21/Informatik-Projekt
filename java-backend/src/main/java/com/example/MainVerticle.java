@@ -74,7 +74,7 @@ public class MainVerticle extends AbstractVerticle {
                 // controller für Benutzer-Management (Registrierung, Login, Rfid, etc.)
                 new UserController(vertx),
                 new PlayerController(vertx, playerService),
-                new LobbyController(vertx, lobby, pool)
+                new LobbyController(lobby)
         );
 
         controllers.forEach(it -> it.registerRoutes(httpVerticle.router));
