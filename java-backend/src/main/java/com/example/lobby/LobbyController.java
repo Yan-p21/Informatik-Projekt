@@ -23,6 +23,8 @@ public class LobbyController implements HttpController {
         router.get("/api/lobby").handler(this::handleGetLobby);
         router.post("/api/lobby/join").handler(this::handleJoinLobby);
         router.post("/api/lobby/ready").handler(this::handleSetReady);
+        router.post("/api/lobby/leave").handler(this::handleLeaveLobby);
+
 
 
     }
@@ -122,6 +124,31 @@ public class LobbyController implements HttpController {
             ctx.response().setStatusCode(404).end("Player not found");
         } else {
             ctx.response().setStatusCode(200).end("Player ready status updated");
+        }
+    }
+
+    // API handler for a player leaving the lobby (being marked as disconnected)
+    private void handleLeaveLobby(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        if (body == null) {
+            ctx.response().setStatusCode(400).end("JSON body required");
+            return;
+        }
+
+        String username = body.getString("username");
+
+        if (username == null || username.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username required");
+            return;
+        }
+
+        username = username.trim();
+
+        boolean success = lobby.markPlayerDisconnected(username);
+        if (!success) {
+            ctx.response().setStatusCode(404).end("Player not found");
+        } else {
+            ctx.response().setStatusCode(200).end("Player disconnected");
         }
     }
 }

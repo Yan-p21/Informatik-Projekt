@@ -68,9 +68,6 @@ Content-Type: application/json
 {
     "controller_id": "test123"
 }
-### Get lobby info
-GET {{baseurl}}/api/lobby
-
 
 ### Bind controller to user
 ### Erwartet: 200 + JSON mit ok=true, user_id, controller_id
@@ -85,6 +82,9 @@ Content-Type: application/json
 ### Get all controllers
 ### Erwartet: 200 + JSON mit Liste von Controllern
 GET {{baseurl}}/api/controllers
+
+### Get lobby info
+GET {{baseurl}}/api/lobby
 
 
 ### user joins lobby with controller
@@ -102,5 +102,13 @@ Content-Type: application/json
 
 {
     "username": "ivan",
-    "ready": false
+    "ready": true
+}
+
+### user leaves lobby (disconnects)
+POST {{baseurl}}/api/lobby/leave
+Content-Type: application/json
+
+{
+    "username": "ivan"
 }
