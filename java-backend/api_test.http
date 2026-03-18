@@ -93,5 +93,14 @@ Content-Type: application/json
 
 {
     "username": "ivan",
-    "controllerId": "e048babd-ee8e-4a96-acee-923c602b5aaa"
+    "controllerId": "ctrl-123"
+}
+
+### user sets ready status in lobby
+POST {{baseurl}}/api/lobby/ready
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "ready": false
 }

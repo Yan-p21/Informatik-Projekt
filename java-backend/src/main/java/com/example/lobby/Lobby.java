@@ -74,5 +74,19 @@ public class Lobby {
         com.example.player.PlayerState state = lobby.get(username);
         return state != null && state.isConnected();
     }
+
+    // set a player's ready status in the lobby
+    public boolean setPlayerReady(String username, boolean ready) {
+        com.example.player.PlayerState state = lobby.get(username);
+        if (state == null) {
+            return false; // player not in lobby
+        }
+
+        state.setReady(ready);
+        // optional: publish change for listeners
+        eventBus.publish("lobby.ready", toJson(state));
+
+        return true;
+    }
 }
 
