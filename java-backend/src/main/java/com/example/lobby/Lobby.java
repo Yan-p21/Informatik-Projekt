@@ -88,5 +88,18 @@ public class Lobby {
 
         return true;
     }
+
+    // mark a player as disconnected in the lobby
+     public boolean markPlayerDisconnected(String username) {
+        com.example.player.PlayerState state = lobby.get(username);
+        if (state == null) {
+            return false;
+        }
+        state.setConnected(false);
+        state.setReady(false);
+        // publish leave event so listeners can react
+        eventBus.publish("lobby.leave", toJson(state));
+        return true;
+    }
 }
 
