@@ -299,6 +299,73 @@ public class PlayerRepository {
                 .end(new JsonObject().put("controllers", controllers).encode());
         });
     }
+    public void checkOfflineControllers() {
+        String sql = """
+            UPDATE controllers
+            SET status = 'OFFLINE'
+            WHERE last_seen_at IS NOT NULL
+              AND last_seen_at < (NOW() - INTERVAL 20 SECOND)
+              AND status <> 'OFFLINE'
+            """;
+
+        db.preparedQuery(sql).execute(ar -> {
+            if (ar.failed()) {
+                logger.error("DB error while marking offline controllers: {}", ar.cause().getMessage());
+                return;
+            }
+
+            if (ar.result().rowCount() > 0) {
+                logger.warn("Marked {} controller(s) as OFFLINE", ar.result().rowCount());
+            }
+        });
+    }
+
+    public void registerControllerFromMqtt(String controllerId, String controllerType) {
+        if (controllerId == null || controllerId.isBlank()) {
+            return;
+        }
+
+        String normalizedType = "HARDWARE".equalsIgnoreCase(controllerType) ? "HARDWARE" : "WEB";
+        String sql = """
+            INSERT INTO controllers (controller_id, controller_type, status, last_seen_at)
+            VALUES (?, ?, 'FREE', NOW())
+            ON DUPLICATE KEY UPDATE
+                last_seen_at = NOW(),
+                status = CASE
+                    WHEN assigned_user_id IS NULL THEN 'FREE'
+                    ELSE 'ASSIGNED'
+                END
+            """;
+
+        db.preparedQuery(sql).execute(Tuple.of(controllerId, normalizedType), ar -> {
+            if (ar.failed()) {
+                logger.error("DB error while MQTT-registering controller {}: {}", controllerId, ar.cause().getMessage());
+            }
+        });
+    }
+    public void updateHeartbeatByControllerId(String controllerId) {
+        if (controllerId == null || controllerId.isBlank()) {
+            return;
+        }
+
+        String sql = """
+            INSERT INTO controllers (controller_id, controller_type, status, last_seen_at)
+            VALUES (?, 'WEB', 'FREE', NOW())
+            ON DUPLICATE KEY UPDATE
+                last_seen_at = NOW(),
+                status = CASE
+                    WHEN assigned_user_id IS NULL THEN 'FREE'
+                    ELSE 'ASSIGNED'
+                END
+            """;
+
+        db.preparedQuery(sql).execute(Tuple.of(controllerId), ar -> {
+            if (ar.failed()) {
+                logger.error("DB error while updating MQTT heartbeat for {}: {}", controllerId, ar.cause().getMessage());
+            }
+        });
+    }
+
 
 
 }
