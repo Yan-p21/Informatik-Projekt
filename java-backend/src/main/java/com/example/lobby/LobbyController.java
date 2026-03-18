@@ -22,6 +22,8 @@ public class LobbyController implements HttpController {
     public void registerRoutes(Router router) {
         router.get("/api/lobby").handler(this::handleGetLobby);
         router.post("/api/lobby/join").handler(this::handleJoinLobby);
+        router.post("/api/lobby/ready").handler(this::handleSetReady);
+
 
     }
 
@@ -95,5 +97,31 @@ public class LobbyController implements HttpController {
             .setStatusCode(isNewPlayer ? 201 : 200)
             .end(response.encode());
 
+    }
+
+    // API handler for a player setting their ready status
+    private void handleSetReady(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        if (body == null) {
+            ctx.response().setStatusCode(400).end("JSON body required");
+            return;
+        }
+
+        String username = body.getString("username");
+        boolean ready = body.getBoolean("ready", false);
+
+        if (username == null || username.isBlank()) {
+            ctx.response().setStatusCode(400).end("Username required");
+            return;
+        }
+
+        username = username.trim();
+
+        boolean success = lobby.setPlayerReady(username, ready);
+        if (!success) {
+            ctx.response().setStatusCode(404).end("Player not found");
+        } else {
+            ctx.response().setStatusCode(200).end("Player ready status updated");
+        }
     }
 }
