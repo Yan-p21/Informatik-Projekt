@@ -49,6 +49,7 @@ public class Lobby {
         lobby.put(state.getUsername(), state);
     }
 
+    // convert a PlayerState to JSON for API responses
     private JsonObject toJson(com.example.player.PlayerState state) {
         return new JsonObject()
                 .put("username", state.getUsername())
@@ -57,9 +58,21 @@ public class Lobby {
                 .put("connected", state.isConnected());
     }
 
+    // get the maximum number of players allowed in the lobby
     public int getMaxPlayers() {
         return MAX_PLAYERS;
     }
 
+    // get the controllerId for a player, or null if they are not in the lobby
+    public String getPlayerControllerId(String username) {
+        com.example.player.PlayerState state = lobby.get(username);
+        return state != null ? state.getControllerId() : null;
+    }
+
+    // check if a player is currently connected in the lobby
+    public boolean isPlayerConnected(String username) {
+        com.example.player.PlayerState state = lobby.get(username);
+        return state != null && state.isConnected();
+    }
 }
 

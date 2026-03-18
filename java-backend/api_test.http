@@ -87,3 +87,11 @@ Content-Type: application/json
 GET {{baseurl}}/api/controllers
 
 
+### user joins lobby with controller
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "controllerId": "e048babd-ee8e-4a96-acee-923c602b5aaa"
+}
