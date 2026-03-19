@@ -180,4 +180,6 @@ Content-Type: application/json
     "questionId": "question-1",
     "answer": "A"
 }
+### Spielstatus abfragen
+GET {{baseurl}}/api/game/status
 

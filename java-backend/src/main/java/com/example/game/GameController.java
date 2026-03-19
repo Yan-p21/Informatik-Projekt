@@ -27,6 +27,7 @@ public class GameController implements HttpController {
         router.get("/api/game/options").handler(this::handleGetOptions);
          router.post("/api/game/start").handler(this::handleStartGame);
          router.post("/api/game/answer").handler(this::handleSubmitAnswer);
+         router.get("/api/game/status").handler(this::handleGetStatus);
     } 
     // gibt verfügbare Spielmodi, Schwierigkeitsgrade und Kategorien zurück
     private void handleGetOptions(RoutingContext ctx) {
@@ -186,6 +187,17 @@ public class GameController implements HttpController {
                             .end(new JsonObject().put("error", err.getMessage()).encode());
                 }
         );
+    }
+    // gibt den aktuellen Status des Spiels zurück, einschließlich aller relevanten Informationen wie Spielergebnisse, aktuelle Frage und verbleibende Zeit
+    private void handleGetStatus(RoutingContext ctx) {
+        GameModel game = gameService.getCurrentGame();
+
+        ctx.response()
+                .setStatusCode(200)
+                .putHeader("content-type", "application/json")
+                .end(game != null
+                        ? game.toJson().encode()
+                        : new JsonObject().put("state", "NO_GAME").encode());
     }
 
 
