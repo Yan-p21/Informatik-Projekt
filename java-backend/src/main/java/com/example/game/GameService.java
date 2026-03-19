@@ -594,6 +594,88 @@ public class GameService {
 
 		evaluationTimerId = vertx.setTimer(3000, id -> advanceAfterEvaluation());
 	}
+	// Diese Methode baut aus den aktuellen Antworten die Auswertungsdaten für die letzte Frage, damit sie im Frontend angezeigt und in der DB gespeichert werden können.
+	public void submitAnswer(String username, String answer, Handler<String> onSuccess, Handler<Throwable> onError) {
+		if (currentGame == null) {
+			onError.handle(new IllegalStateException("Kein Spiel aktiv"));
+			return;
+		}
+		if (currentGame.getState() != GameModel.GameState.QUESTION) {
+			onError.handle(new IllegalStateException("Aktuell keine aktive Frage"));
+			return;
+		}
+		if (!currentGame.getPlayers().contains(username)) {
+			onError.handle(new IllegalArgumentException("Spieler ist nicht Teil der Session"));
+			return;
+		}
+		if (answer == null || !List.of("A", "B", "C", "D").contains(answer)) {
+			onError.handle(new IllegalArgumentException("Antwort muss A, B, C oder D sein"));
+			return;
+		}
+		if (currentAnswers.containsKey(username)) {
+			onError.handle(new IllegalStateException("Spieler hat bereits geantwortet"));
+			return;
+		}
+
+		String selectedOption = answer.toUpperCase();
+		long responseTimeMs = Math.max(0, System.currentTimeMillis() - currentGame.getQuestionStartedAtEpochMs());
+		boolean correct = currentGame.getCurrentQuestion() != null
+				&& selectedOption.equals(currentGame.getCurrentQuestion().getCorrectOption());
+
+		String difficulty = currentGame.getCurrentQuestion() != null ? currentGame.getCurrentQuestion().getDifficulty() : null;
+		ScoringResult scoring = calculateScoring(difficulty, responseTimeMs, correct);
+		AnswerSubmission submission = new AnswerSubmission(selectedOption, correct, scoring.pointsAwarded, responseTimeMs, scoring.timeBucket);
+		currentAnswers.put(username, submission);
+		currentGame.getPlayerScores().merge(username, scoring.pointsAwarded, Double::sum);
+		currentGame.setAnswersReceived(currentAnswers.size());
+		persistAnswer(username, submission);
+
+		// Spielfluss-Event: Antwort eingegangen.
+		publishGameLifecycleEvent("answer_received", new JsonObject()
+				.put("username", username)
+				.put("selectedOption", selectedOption)
+				.put("correct", correct)
+				.put("pointsAwarded", scoring.pointsAwarded)
+				.put("responseTimeMs", responseTimeMs)
+				.put("timeBucket", scoring.timeBucket)
+				.put("answersReceived", currentAnswers.size())
+				.put("playersTotal", currentGame.getPlayers().size()));
+
+		logger.info("Antwort erhalten: user={}, answer={}, correct={}, points={}, count={}/{}",
+				username,
+				selectedOption,
+				correct,
+				scoring.pointsAwarded,
+				currentAnswers.size(),
+				currentGame.getPlayers().size());
+
+		if (currentAnswers.size() >= currentGame.getPlayers().size()) {
+			if (questionTimerId != null) {
+				vertx.cancelTimer(questionTimerId);
+				questionTimerId = null;
+			}
+			closeCurrentQuestion("all-answered");
+		}
+
+		onSuccess.handle("Antwort gespeichert: " + scoring.pointsAwarded + " Punkte");
+	}
+	private record ScoringResult(double pointsAwarded, String timeBucket) {
+	}
+
+	private ScoringResult calculateScoring(String difficulty, long responseTimeMs, boolean correct) {
+		String timeBucket = getTimeBucket(responseTimeMs);
+		if (!correct) {
+			return new ScoringResult(0.0d, timeBucket);
+		}
+
+		double basePoints = getBasePoints(difficulty);
+		double factor = timeBucketFactors.getOrDefault(timeBucket, 0.0d);
+		double pointsAwarded = Math.round((basePoints * factor) * 100.0d) / 100.0d;
+		return new ScoringResult(pointsAwarded, timeBucket);
+	}
+
+
+
     /**
 	 * Zentrale EventBus-Emission für den kompletten Spielfluss.
 	 * Diese Events werden im MqttController nach MQTT gespiegelt.
@@ -656,17 +738,6 @@ public class GameService {
 					.put("controllerIds", controllerIds));
 		});
 	}
-    // ...existing code...
-
-private void buildEvaluationResults() {
-    // TODO: Implementiere die Logik für die Auswertungsergebnisse
-}
-
-private void advanceAfterEvaluation() {
-    // TODO: Implementiere die Logik für das Fortschreiten nach der Auswertung
-}
-
-// ...existing code...
-	
+   
 
 }
