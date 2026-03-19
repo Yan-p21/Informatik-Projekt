@@ -550,7 +550,123 @@ public class GameService {
 			});
 		});
 	}
+	private void closeCurrentQuestion(String reason) {
+		if (currentGame == null || currentGame.getState() != GameModel.GameState.QUESTION) {
+			return;
+		}
+		if (questionTimerId != null) {
+			vertx.cancelTimer(questionTimerId);
+			questionTimerId = null;
+		}
 
+		currentGame.setState(GameModel.GameState.EVALUATION);
+		if (currentGame.getCurrentQuestion() != null) {
+			currentGame.setLastCorrectOption(currentGame.getCurrentQuestion().getCorrectOption());
+		}
+		currentGame.setLastQuestionResults(buildEvaluationResults());
+
+		db.preparedQuery("UPDATE game_sessions SET state = 'EVALUATION' WHERE id = ?")
+				.execute(Tuple.of(currentGame.getGameSessionId()), updateAr -> {
+					if (updateAr.failed()) {
+						logger.warn("DB-State konnte nicht auf EVALUATION gesetzt werden: {}", updateAr.cause().getMessage());
+					}
+				});
+
+		logger.info("State-Übergang: QUESTION → EVALUATION (reason={})", reason);
+
+		// Spielfluss-Event: Auswertungsphase gestartet.
+		// playerScores wird mitgeschickt, damit alle Clients sofort die aktuellen Punkte anzeigen können.
+		JsonObject scoresJson = new JsonObject();
+		currentGame.getPlayerScores().forEach((player, score) -> scoresJson.put(player, score));
+
+		publishGameLifecycleEvent("evaluation_started", new JsonObject()
+				.put("reason", reason)
+				.put("correctOption", currentGame.getLastCorrectOption())
+				.put("answersReceived", currentGame.getAnswersReceived())
+				.put("playerScores", scoresJson)   // aktuelle Gesamtpunkte aller Spieler
+				.put("state", currentGame.getState().name()));
+
+		// Punkt 4:
+		// Vor der nächsten Frage wird automatisch ein Pre-Question-Ping ausgelöst.
+		// Der Ping läuft parallel zur 3-Sekunden-EVALUATION-Phase, damit der Rundenrhythmus
+		// nicht verlängert wird.
+		publishPreQuestionPingForCurrentPlayers();
+
+		evaluationTimerId = vertx.setTimer(3000, id -> advanceAfterEvaluation());
+	}
+    /**
+	 * Zentrale EventBus-Emission für den kompletten Spielfluss.
+	 * Diese Events werden im MqttController nach MQTT gespiegelt.
+	 */
+	private void publishGameLifecycleEvent(String eventName, JsonObject data) {
+		JsonObject payload = new JsonObject()
+				.put("event", eventName)
+				.put("timestamp", System.currentTimeMillis());
+
+		if (currentGame != null) {
+			payload.put("gameSessionId", currentGame.getGameSessionId())
+					.put("roundLength", currentGame.getRoundLength());
+		}
+		if (data != null) {
+			payload.put("data", data);
+		}
+
+		vertx.eventBus().publish("game.event", payload);
+	}
+    /**
+	 * Baut aus den aktuellen Spielern die Controller-Liste und publiziert
+	 * den Pre-Question-Ping über den EventBus (wird von MqttController nach MQTT gespiegelt).
+	 */
+	private void publishPreQuestionPingForCurrentPlayers() {
+		if (currentGame == null || currentGame.getPlayers().isEmpty()) {
+			return;
+		}
+
+		String placeholders = currentGame.getPlayers().stream().map(player -> "?").collect(Collectors.joining(","));
+		String sql = """
+				SELECT DISTINCT c.controller_id
+				FROM controllers c
+				JOIN users u ON u.id = c.assigned_user_id
+				WHERE u.username IN (%s)
+				  AND c.status <> 'OFFLINE'
+				""".formatted(placeholders);
+
+		List<Object> params = new ArrayList<>(currentGame.getPlayers());
+		db.preparedQuery(sql).execute(Tuple.wrap(params), ar -> {
+			if (ar.failed()) {
+				logger.warn("Pre-Question-Ping: Controller-Lookup fehlgeschlagen: {}", ar.cause().getMessage());
+				return;
+			}
+
+			List<String> controllerIds = new ArrayList<>();
+			for (Row row : ar.result()) {
+				String controllerId = row.getString("controller_id");
+				if (controllerId != null && !controllerId.isBlank()) {
+					controllerIds.add(controllerId);
+				}
+			}
+
+			if (controllerIds.isEmpty()) {
+				return;
+			}
+
+			vertx.eventBus().publish("lobby.pre-question-ping", new io.vertx.core.json.JsonObject()
+					.put("type", "pre-question-ping")
+					.put("timeoutMs", 3000)
+					.put("controllerIds", controllerIds));
+		});
+	}
+    // ...existing code...
+
+private void buildEvaluationResults() {
+    // TODO: Implementiere die Logik für die Auswertungsergebnisse
+}
+
+private void advanceAfterEvaluation() {
+    // TODO: Implementiere die Logik für das Fortschreiten nach der Auswertung
+}
+
+// ...existing code...
 	
 
 }
