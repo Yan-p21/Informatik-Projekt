@@ -775,6 +775,46 @@ public class GameService {
 				.put("state", currentGame.getState().name())
 				.put("finalResults", currentGame.toJson().getJsonArray("finalResults")));
 	}
+	// Hilfsmethode, um die Anzahl der Fragen basierend auf dem gewählten Spielmodus zu ermitteln
+	private int getRequiredQuestionCount(String roundLength) {
+		return switch (roundLength) {
+			case "Q5" -> 5;
+			case "Q10" -> 10;
+			case "Q20" -> 20;
+			default -> 0;
+		};
+	}
+	// Diese Methode baut die Evaluationsergebnisse für die gerade gespielte Frage, damit sie im Frontend angezeigt und in der DB gespeichert werden können.
+	private Map<String, GameModel.EvaluationResult> buildEvaluationResults() {
+		Map<String, GameModel.EvaluationResult> results = new LinkedHashMap<>();
+		long timeoutResponseMs = currentGame.getQuestionDurationSeconds() * 1000L;
+
+		for (String player : currentGame.getPlayers()) {
+			AnswerSubmission submission = currentAnswers.get(player);
+			GameModel.EvaluationResult result = new GameModel.EvaluationResult();
+			result.setUsername(player);
+			result.setSelectedOption(submission == null ? null : submission.selectedOption);
+			result.setCorrect(submission != null && submission.correct);
+			result.setPointsAwarded(submission == null ? 0.0d : submission.pointsAwarded);
+			result.setTotalPoints(currentGame.getPlayerScores().getOrDefault(player, 0.0d));
+			result.setResponseTimeMs(submission == null ? timeoutResponseMs : submission.responseTimeMs);
+			result.setTimeBucket(submission == null ? "T30P" : submission.timeBucket);
+			results.put(player, result);
+		}
+
+		return results;
+	}
+	private double getBasePoints(String difficulty) {
+		return switch (difficulty == null ? "" : difficulty) {
+			case "EASY" -> 1.0d;
+			case "MEDIUM" -> 2.0d;
+			case "HARD" -> 3.0d;
+			default -> 0.0d;
+		};
+	}
+
+
+
 
    
 
