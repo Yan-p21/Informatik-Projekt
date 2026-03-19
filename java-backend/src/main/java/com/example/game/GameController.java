@@ -26,6 +26,7 @@ public class GameController implements HttpController {
     public void registerRoutes(Router router) {
         router.get("/api/game/options").handler(this::handleGetOptions);
          router.post("/api/game/start").handler(this::handleStartGame);
+         router.post("/api/game/answer").handler(this::handleSubmitAnswer);
     } 
     // gibt verfügbare Spielmodi, Schwierigkeitsgrade und Kategorien zurück
     private void handleGetOptions(RoutingContext ctx) {
@@ -156,5 +157,36 @@ public class GameController implements HttpController {
                     .end(new JsonObject().put("error", e.getMessage()).encode());
         }
     }
+    // verarbeitet die Antwort eines Spielers, validiert die Eingaben und aktualisiert den Spielstatus entsprechend
+    private void handleSubmitAnswer(RoutingContext ctx) {
+        JsonObject body = ctx.body().asJsonObject();
+        if (body == null) body = new JsonObject();
+
+        String username = body.getString("username");
+        String answer = body.getString("answer");
+
+        if (username == null || username.isBlank()) {
+            ctx.response()
+                    .setStatusCode(400)
+                    .putHeader("content-type", "application/json")
+                    .end(new JsonObject().put("error", "username ist erforderlich").encode());
+            return;
+        }
+
+        gameService.submitAnswer(username, answer,
+                ok -> ctx.response()
+                        .setStatusCode(200)
+                        .putHeader("content-type", "application/json")
+                        .end(new JsonObject().put("message", ok).encode()),
+                err -> {
+                    int status = err instanceof IllegalArgumentException ? 400 : 409;
+                    ctx.response()
+                            .setStatusCode(status)
+                            .putHeader("content-type", "application/json")
+                            .end(new JsonObject().put("error", err.getMessage()).encode());
+                }
+        );
+    }
+
 
 }

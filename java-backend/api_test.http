@@ -170,3 +170,14 @@ Content-Type: application/json
     "players": ["ivan"]
 }
 
+### Spieler reicht eine Antwort ein
+POST {{baseurl}}/api/game/answer
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "gameId": "game-1",
+    "questionId": "question-1",
+    "answer": "A"
+}
+
