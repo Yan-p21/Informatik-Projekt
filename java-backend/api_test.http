@@ -112,3 +112,45 @@ Content-Type: application/json
 {
     "username": "ivan"
 }
+
+
+### Pre-question ping (no active controllers in lobby)
+### Erwartet: 200 + pingedControllers=0
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
+### Join lobby player for pre-question-ping tests
+### Erwartet: 200/201
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "controllerId": "ctrl-123"
+}
+
+### Pre-question ping directly after join (usually no disconnect)
+### Erwartet: 200 + timeoutMs=3000
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
+### Send heartbeat for controller to update last_seen_at
+### Erwartet: 200
+POST {{baseurl}}/api/player/heartbeat
+Content-Type: application/json
+
+{
+    "controller_id": "ctrl-123"
+}
+
+### Pre-question ping after heartbeat
+### Erwartet: 200 + disconnectedControllerIds (abhängig vom Timing)
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
