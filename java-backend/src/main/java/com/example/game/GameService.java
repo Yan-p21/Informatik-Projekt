@@ -186,6 +186,147 @@ public class GameService {
 		}
 	
     } 
+	public void startGame(
+			String roundLength,
+			List<String> difficulties,
+			List<Long> categories,
+			List<String> players,
+			Handler<GameModel> onSuccess,
+			Handler<Throwable> onError
+		) {
+		if (currentGame != null
+				&& (currentGame.getState() == GameModel.GameState.COUNTDOWN
+				|| currentGame.getState() == GameModel.GameState.QUESTION
+				|| currentGame.getState() == GameModel.GameState.EVALUATION)) {
+			onError.handle(new IllegalStateException("Es läuft bereits ein Spiel (State: " + currentGame.getState() + ")"));
+			return;
+		}
+
+		this.selectedDifficulties = (difficulties == null || difficulties.isEmpty()) ? List.of() : List.copyOf(difficulties);
+		this.selectedCategories = categories == null ? List.of() : List.copyOf(categories);
+		loadScoringTimeBucketFactors();
+		this.usedQuestionIds.clear();
+		this.currentAnswers.clear();
+		this.questionTimerId = null;
+		this.evaluationTimerId = null;
+
+		int requiredQuestions = switch (roundLength) {
+			case "Q5" -> 5;
+			case "Q10" -> 10;
+			case "Q20" -> 20;
+			default -> 0;
+		};
+     //
+		StringBuilder countSql = new StringBuilder("SELECT COUNT(*) AS cnt FROM questions WHERE is_active = 1");
+		List<Object> countParams = new java.util.ArrayList<>();
+
+		if (!selectedDifficulties.isEmpty()) {
+			String placeholders = selectedDifficulties.stream().map(v -> "?").collect(Collectors.joining(","));
+			countSql.append(" AND difficulty IN (").append(placeholders).append(")");
+			countParams.addAll(selectedDifficulties);
+		}
+		if (!selectedCategories.isEmpty()) {
+			String placeholders = selectedCategories.stream().map(v -> "?").collect(Collectors.joining(","));
+			countSql.append(" AND category_id IN (").append(placeholders).append(")");
+			countParams.addAll(selectedCategories);
+		}
+
+		db.preparedQuery(countSql.toString()).execute(Tuple.wrap(countParams), countAr -> {
+			if (countAr.failed()) {
+				onError.handle(countAr.cause());
+				return;
+			}
+
+			Row countRow = countAr.result().iterator().hasNext() ? countAr.result().iterator().next() : null;
+			final int availableCount = countRow == null ? 0 : (countRow.getInteger("cnt") == null ? 0 : countRow.getInteger("cnt"));
+			if (availableCount < requiredQuestions) {
+				// Wenn Kategorien gewählt wurden, prüfen wir, wie viele Fragen insgesamt verfügbar sind
+				if (!selectedCategories.isEmpty()) {
+					StringBuilder allCategoriesSql = new StringBuilder("SELECT COUNT(*) AS cnt FROM questions WHERE is_active = 1");
+					final List<Object> allCatsParams = new java.util.ArrayList<>();
+					if (!selectedDifficulties.isEmpty()) {
+						String placeholders = selectedDifficulties.stream().map(v -> "?").collect(Collectors.joining(","));
+						allCategoriesSql.append(" AND difficulty IN (").append(placeholders).append(")");
+						allCatsParams.addAll(selectedDifficulties);
+					}
+
+					db.preparedQuery(allCategoriesSql.toString()).execute(Tuple.wrap(allCatsParams), allCatsAr -> {
+						if (allCatsAr.failed()) {
+							onError.handle(allCatsAr.cause());
+							return;
+						}
+						Row allCatsRow = allCatsAr.result().iterator().hasNext() ? allCatsAr.result().iterator().next() : null;
+						final int totalAvailable = allCatsRow == null ? 0 : (allCatsRow.getInteger("cnt") == null ? 0 : allCatsRow.getInteger("cnt"));
+
+						String errorMsg;
+						if (totalAvailable >= requiredQuestions) {
+							// Es gibt genug Fragen insgesamt, aber nicht in den gewählten Kategorien
+							errorMsg = "Zu wenige Fragen in den gewählten Kategorien (benötigt=" + requiredQuestions + ", verfügbar=" + availableCount +
+									  "). Bitte füge mehr Kategorien hinzu. Insgesamt verfügbar: " + totalAvailable;
+						} else {
+							// Zu wenige Fragen insgesamt für diese Difficulty
+							errorMsg = "Zu wenige Fragen für diese Konfiguration (benötigt=" + requiredQuestions + ", verfügbar=" + totalAvailable +
+									  "). Bitte wähle eine niedrigere Schwierigkeit oder kürzere Spielmodus.";
+						}
+						onError.handle(new IllegalStateException(errorMsg));
+					});
+				} else {
+					// Keine Kategorien gewählt - zu wenige Fragen insgesamt
+					onError.handle(new IllegalStateException(
+							"Zu wenige Fragen für Konfiguration: benötigt=" + requiredQuestions + ", verfügbar=" + availableCount));
+				}
+				return;
+			}
+
+			String insertSql = """
+				INSERT INTO game_sessions (round_length, state, started_at)
+				VALUES (?, 'COUNTDOWN', CURRENT_TIMESTAMP)
+				""";
+
+			db.preparedQuery(insertSql).execute(Tuple.of(roundLength), insertAr -> {
+				if (insertAr.failed()) {
+					onError.handle(insertAr.cause());
+					return;
+				}
+
+				db.query("SELECT id FROM game_sessions ORDER BY id DESC LIMIT 1").execute(idAr -> {
+					if (idAr.failed() || !idAr.result().iterator().hasNext()) {
+						onError.handle(new IllegalStateException("Konnte gameSessionId nicht aus der DB lesen"));
+						return;
+					}
+
+					Long gameSessionId = idAr.result().iterator().next().getLong("id");
+
+					persistSessionContext(gameSessionId, selectedCategories, players,
+							ignored -> {
+								currentGame = new GameModel(gameSessionId, roundLength, players);
+								currentGame.setState(GameModel.GameState.COUNTDOWN);
+								currentGame.getPlayerScores().replaceAll((name, ignoredScore) -> 0.0d);
+
+								logger.info("Spiel erstellt: sessionId={}, roundLength={}, difficulties={}, categories={}, players={}",
+										currentGame.getGameSessionId(), roundLength, selectedDifficulties, selectedCategories, players);
+								logger.info("State-Übergang: LOBBY → COUNTDOWN");
+
+								// Nach 3 Sekunden automatisch in QUESTION wechseln
+								vertx.setTimer(3000, id -> loadQuestion(0));
+
+								// Spielfluss-Event: Session wurde erzeugt und Countdown läuft.
+								publishGameLifecycleEvent("session_started", new JsonObject()
+										.put("roundLength", roundLength)
+										.put("difficulty", selectedDifficulties.isEmpty() ? "ALL" : String.join(",", selectedDifficulties))
+										.put("categories", selectedCategories)
+										.put("players", players)
+										.put("state", currentGame.getState().name()));
+
+								onSuccess.handle(currentGame);
+							},
+							onError
+					);
+				});
+			});
+		});
+	}
+
    
 
 }
