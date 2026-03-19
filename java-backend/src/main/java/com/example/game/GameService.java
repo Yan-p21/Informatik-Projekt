@@ -812,6 +812,90 @@ public class GameService {
 			default -> 0.0d;
 		};
 	}
+	private String getTimeBucket(long responseTimeMs) {
+		if (responseTimeMs < 5_000) return "T0_5";
+		if (responseTimeMs < 10_000) return "T5_10";
+		if (responseTimeMs < 15_000) return "T10_15";
+		if (responseTimeMs < 20_000) return "T15_20";
+		if (responseTimeMs < 25_000) return "T20_25";
+		if (responseTimeMs < 30_000) return "T25_30";
+		return "T30P";
+	}
+	// Diese Methode setzt den Spielstatus zurück auf LOBBY, löscht die laufenden Timer, leert die aktuellen Antworten und genutzten Fragen und publiziert das "reset_to_lobby"-Event.
+    public void resetToLobby() {
+		if (currentGame == null) return;
+		if (questionTimerId != null) {
+			vertx.cancelTimer(questionTimerId);
+			questionTimerId = null;
+		}
+		if (evaluationTimerId != null) {
+			vertx.cancelTimer(evaluationTimerId);
+			evaluationTimerId = null;
+		}
+		currentAnswers.clear();
+		usedQuestionIds.clear();
+		currentGame = null;
+		logger.info("State-Übergang: END → LOBBY (Reset)");
+
+		// Spielfluss-Event: Session wurde zurück in die Lobby gesetzt.
+		publishGameLifecycleEvent("reset_to_lobby", new JsonObject().put("state", "LOBBY"));
+	}
+    public void handlePlayerDisconnect(String username) {
+		// Nur relevant wenn ein Spiel aktiv ist und der Spieler daran teilnimmt.
+		if (currentGame == null || currentGame.getState() == GameModel.GameState.END
+				|| currentGame.getState() == GameModel.GameState.LOBBY) {
+			return;
+		}
+
+		boolean removed = currentGame.removeActivePlayer(username);
+		if (!removed) {
+			// Spieler war nicht in der aktiven Liste – nichts zu tun.
+			return;
+		}
+
+		logger.info("Punkt 7: Spieler '{}' aus aktiver Spielerliste entfernt (Disconnect). Verbleibende Spieler: {}",
+				username, currentGame.getPlayers());
+
+		// Spiel-Event senden, damit Clients informiert werden.
+		publishGameLifecycleEvent("player_disconnected", new JsonObject()
+				.put("username", username)
+				.put("remainingPlayers", currentGame.getPlayers().size())
+				.put("state", currentGame.getState().name()));
+
+		// Wenn keine Spieler mehr aktiv sind, Spiel abbrechen.
+		if (currentGame.getPlayers().isEmpty()) {
+			logger.warn("Kein aktiver Spieler mehr – Spiel wird abgebrochen (sessionId={})",
+					currentGame.getGameSessionId());
+			if (questionTimerId != null) {
+				vertx.cancelTimer(questionTimerId);
+				questionTimerId = null;
+			}
+			if (evaluationTimerId != null) {
+				vertx.cancelTimer(evaluationTimerId);
+				evaluationTimerId = null;
+			}
+			currentGame.setState(GameModel.GameState.ABORTED);
+			publishGameLifecycleEvent("game_aborted",
+					new JsonObject().put("reason", "all-players-disconnected"));
+			return;
+		}
+
+		// Wenn eine Frage aktiv ist: prüfen ob alle verbliebenen Spieler bereits
+		// geantwortet haben. Falls ja, Frage sofort schliessen.
+		if (currentGame.getState() == GameModel.GameState.QUESTION) {
+			long remaining = currentGame.getPlayers().stream()
+					.filter(p -> !currentAnswers.containsKey(p))
+					.count();
+			if (remaining == 0) {
+				logger.info("Alle verbleibenden Spieler haben geantwortet – Frage wird nach Disconnect sofort geschlossen.");
+				if (questionTimerId != null) {
+					vertx.cancelTimer(questionTimerId);
+					questionTimerId = null;
+				}
+				closeCurrentQuestion("all-answered-after-disconnect");
+			}
+		}
+	}
 
 
 
