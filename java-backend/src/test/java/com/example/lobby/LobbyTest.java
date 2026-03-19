@@ -4,10 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
-import com.example.player.PlayerState;
 
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonArray;
@@ -39,16 +40,10 @@ class LobbyTest {
         vertx = Vertx.vertx();
         Lobby lobby = new Lobby(vertx, vertx.eventBus());
 
-        PlayerState alice = new PlayerState("alice", "ctrl-1");
-        alice.setReady(true);
-        alice.setConnected(true);
-
-        PlayerState bob = new PlayerState("bob", "ctrl-2");
-        bob.setReady(false);
-        bob.setConnected(false);
-
-        lobby.addPlayer(alice);
-        lobby.addPlayer(bob);
+        lobby.addPlayer("alice", "ctrl-1");
+        lobby.addPlayer("bob", "ctrl-2");
+        lobby.setPlayerReady("alice", true);
+        lobby.markPlayerDisconnected("bob");
 
         JsonArray snapshot = lobby.getLobbySnapshot();
 
@@ -64,6 +59,39 @@ class LobbyTest {
         assertEquals("ctrl-2", bobJson.getString("controllerId"));
         assertFalse(bobJson.getBoolean("ready"));
         assertFalse(bobJson.getBoolean("connected"));
+    }
+
+    @Test
+    void countdown_publishesGameStart_whenAllActivePlayersReady() throws Exception {
+        vertx = Vertx.vertx();
+        Lobby lobby = new Lobby(vertx, vertx.eventBus());
+        CountDownLatch gameStartLatch = new CountDownLatch(1);
+
+        vertx.eventBus().consumer("game.start", msg -> gameStartLatch.countDown());
+
+        lobby.addPlayer("alice", "ctrl-1");
+        assertTrue(lobby.setPlayerReady("alice", true));
+
+        assertTrue(gameStartLatch.await(4, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void countdown_isCanceled_whenAPlayerBecomesNotReady() throws Exception {
+        vertx = Vertx.vertx();
+        Lobby lobby = new Lobby(vertx, vertx.eventBus());
+        CountDownLatch gameStartLatch = new CountDownLatch(1);
+
+        vertx.eventBus().consumer("game.start", msg -> gameStartLatch.countDown());
+
+        lobby.addPlayer("alice", "ctrl-1");
+        lobby.addPlayer("bob", "ctrl-2");
+        assertTrue(lobby.setPlayerReady("alice", true));
+        assertTrue(lobby.setPlayerReady("bob", true));
+
+        Thread.sleep(1200);
+        assertTrue(lobby.setPlayerReady("alice", false));
+
+        assertFalse(gameStartLatch.await(3, TimeUnit.SECONDS));
     }
 
     private JsonObject findByUsername(JsonArray array, String username) {

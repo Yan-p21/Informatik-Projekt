@@ -1,7 +1,5 @@
 package com.example.lobby;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,7 +13,6 @@ import io.vertx.core.Vertx;
 import io.vertx.core.eventbus.EventBus;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import com.example.game.GameStateManager;
 
 
 public class Lobby {
@@ -42,11 +39,22 @@ public class Lobby {
     }
     
     // add a player to the lobby
-    public void addPlayer(com.example.player.PlayerState state) {
-        if (state == null || state.getUsername() == null || state.getUsername().isBlank()) {
-            throw new IllegalArgumentException("PlayerState and username must not be null or blank");
+    public boolean addPlayer(String username, String controllerId) {
+        if (!lobby.containsKey(username) && lobby.size() >= MAX_PLAYERS) {
+            return false;
         }
-        lobby.put(state.getUsername(), state);
+
+        com.example.player.PlayerState state =
+                lobby.computeIfAbsent(username, u -> new com.example.player.PlayerState(u, controllerId));
+        state.setControllerId(controllerId);
+        state.setConnected(true);
+        // Lobby-Join Event für EventBus/MQTT-Weiterleitung publizieren.
+        eventBus.publish("lobby.join", toJson(state));
+        logger.info("Player {} joined with controller {}", username, controllerId);
+        // joining player starts out not ready; reevaluate countdown in case
+        // everybody else was already ready
+        checkReadyCountdown(); // reevaluate countdown whenever lobby composition changes
+        return true;
     }
 
     // convert a PlayerState to JSON for API responses
@@ -85,6 +93,8 @@ public class Lobby {
         state.setReady(ready);
         // optional: publish change for listeners
         eventBus.publish("lobby.ready", toJson(state));
+        checkReadyCountdown(); // reevaluate countdown whenever ready status changes
+
 
         return true;
     }
@@ -99,7 +109,108 @@ public class Lobby {
         state.setReady(false);
         // publish leave event so listeners can react
         eventBus.publish("lobby.leave", toJson(state));
+        checkReadyCountdown(); // reevaluate countdown if any disconnections occurred
         return true;
+    }
+
+    // get a list of all currently connected players' controller IDs
+    public List<String> getConnectedControllerIds() {
+        return lobby.values().stream()
+                .filter(com.example.player.PlayerState::isConnected)
+                .map(com.example.player.PlayerState::getControllerId)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    // get the username of the player connected with a specific controllerId, or null if none
+    public String getConnectedUsernameByControllerId(String controllerId) {
+        if (controllerId == null || controllerId.isBlank()) {
+            return null;
+        }
+
+        return lobby.values().stream()
+                .filter(com.example.player.PlayerState::isConnected)
+                .filter(state -> controllerId.equals(state.getControllerId()))
+                .map(com.example.player.PlayerState::getUsername)
+                .findFirst()
+                .orElse(null);
+    }
+
+    // get a list of all currently connected players' usernames
+    public List<String> getActivePlayerUsernames() {
+        return lobby.values().stream()
+                .filter(com.example.player.PlayerState::isConnected)
+                .map(com.example.player.PlayerState::getUsername)
+                .filter(name -> name != null && !name.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    // mark multiple controllers as disconnected and update their player states accordingly
+    public int markDisconnectedControllers(List<String> controllerIds) {
+        if (controllerIds == null || controllerIds.isEmpty()) {
+            return 0;
+        }
+
+        Set<String> ids = controllerIds.stream().collect(Collectors.toSet());
+        int changed = 0;
+
+        for (com.example.player.PlayerState state : lobby.values()) {
+            if (state.getControllerId() != null && ids.contains(state.getControllerId()) && state.isConnected()) {
+                state.setConnected(false);
+                state.setReady(false);
+                changed++;
+                eventBus.publish("lobby.player.disconnected", toJson(state));
+            }
+        }
+
+        if (changed > 0) {
+            checkReadyCountdown(); // reevaluate countdown if any disconnections occurred
+        }
+        return changed;
+    }
+
+    private long readyCountdownTimerId = -1; // -1 means no countdown active
+
+    // check if all active players are ready and start/cancel countdown accordingly
+    private void checkReadyCountdown() {
+        boolean allReady = areAllActivePlayersReady();
+        if (allReady) {
+            if (readyCountdownTimerId < 0) {
+                logger.info("all active players ready, starting 3s countdown");
+                eventBus.publish("lobby.countdown.start", "");
+                readyCountdownTimerId = vertx.setTimer(3000, id -> {
+                    logger.info("countdown finished, signalling game start");
+                    eventBus.publish("lobby.countdown.finished", "");
+                    eventBus.publish("game.start", new JsonObject().put("source", "lobby.countdown"));
+                    readyCountdownTimerId = -1;
+                });
+            }
+        } else {
+            if (readyCountdownTimerId >= 0) {
+                logger.info("not all ready anymore, cancelling countdown");
+                vertx.cancelTimer(readyCountdownTimerId);
+                readyCountdownTimerId = -1;
+                eventBus.publish("lobby.countdown.cancel", "");
+            }
+        }
+    }
+
+    // check if all currently connected players are marked as ready
+    public boolean areAllActivePlayersReady() {
+        long activeCount = lobby.values().stream()
+                .filter(com.example.player.PlayerState::isConnected)
+                .count();
+
+        // Wichtig: Bei 0 aktiven Spielern darf kein Countdown starten.
+        if (activeCount == 0) {
+            return false;
+        }
+
+        return lobby.values().stream()
+                .filter(com.example.player.PlayerState::isConnected)
+                .allMatch(com.example.player.PlayerState::isReady);
     }
 }
 
