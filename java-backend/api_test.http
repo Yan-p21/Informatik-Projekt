@@ -92,7 +92,7 @@ POST {{baseurl}}/api/lobby/join
 Content-Type: application/json
 
 {
-    "username": "ivan",
+    "username": "",
     "controllerId": "ctrl-123"
 }
 
@@ -157,4 +157,16 @@ Content-Type: application/json
 ### Get game options
 ### Erwartet: 200 + JSON mit modes, difficulties, categories
 GET {{baseurl}}/api/game/options
+
+### Start game
+### Erwartet: 200 + JSON mit Spielinformationen
+POST {{baseurl}}/api/game/start
+Content-Type: application/json
+
+{
+    "roundLength": "Q5",
+    "difficulties": ["EASY", "MEDIUM"],
+    "categories": [1, 2],
+    "players": ["ivan"]
+}
 
