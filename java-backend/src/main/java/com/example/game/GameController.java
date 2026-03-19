@@ -28,6 +28,7 @@ public class GameController implements HttpController {
          router.post("/api/game/start").handler(this::handleStartGame);
          router.post("/api/game/answer").handler(this::handleSubmitAnswer);
          router.get("/api/game/status").handler(this::handleGetStatus);
+         router.post("/api/game/reset").handler(this::handleResetToLobby);
     } 
     // gibt verfügbare Spielmodi, Schwierigkeitsgrade und Kategorien zurück
     private void handleGetOptions(RoutingContext ctx) {
@@ -198,6 +199,37 @@ public class GameController implements HttpController {
                 .end(game != null
                         ? game.toJson().encode()
                         : new JsonObject().put("state", "NO_GAME").encode());
+    }
+    private void handleResetToLobby(RoutingContext ctx) {
+        GameModel game = gameService.getCurrentGame();
+
+        // Reset ist aus END und ABORTED erlaubt (beide sind Endzustände).
+        boolean canReset = game != null &&
+                (game.getState() == GameModel.GameState.END
+                || game.getState() == GameModel.GameState.ABORTED);
+
+        if (!canReset) {
+            String currentState = game == null ? "NO_GAME" : game.getState().name();
+            ctx.response()
+                    .setStatusCode(409)
+                    .putHeader("content-type", "application/json")
+                    .end(new JsonObject()
+                            .put("error", "Reset ist nur im Zustand END oder ABORTED möglich")
+                            .put("currentState", currentState)
+                            .encode());
+            return;
+        }
+
+        gameService.resetToLobby();
+        logger.info("Spiel wurde über REST zurückgesetzt (END → LOBBY)");
+
+        ctx.response()
+                .setStatusCode(200)
+                .putHeader("content-type", "application/json")
+                .end(new JsonObject()
+                        .put("message", "Spiel wurde zurückgesetzt")
+                        .put("state", "LOBBY")
+                        .encode());
     }
 
 

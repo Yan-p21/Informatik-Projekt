@@ -183,3 +183,8 @@ Content-Type: application/json
 ### Spielstatus abfragen
 GET {{baseurl}}/api/game/status
 
+### Lobby zurücksetzen
+POST {{baseurl}}/api/game/reset
+Content-Type: application/json
+
+{}
