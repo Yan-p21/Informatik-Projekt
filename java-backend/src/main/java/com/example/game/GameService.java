@@ -12,14 +12,12 @@ import io.vertx.core.json.JsonArray;
 
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import static java.math.BigDecimal.*;
 public class GameService {
 
 	private static final Logger logger = LoggerFactory.getLogger(GameService.class);
@@ -671,7 +669,7 @@ public class GameService {
 
 		double basePoints = getBasePoints(difficulty);
 		double factor = timeBucketFactors.getOrDefault(timeBucket, 0.0d);
-		double pointsAwarded = Math.round((basePoints * factor) * 100.0d) / 100.0d;
+		double pointsAwarded = basePoints * factor;
 		return new ScoringResult(pointsAwarded, timeBucket);
 	}
     /**
@@ -906,7 +904,7 @@ public class GameService {
 			return;
 		}
 
-		for (String player : currentGame.getPlayers()) {
+		for (String player : currentGame.getPlayerScores().keySet()) {
 			db.preparedQuery("SELECT id FROM users WHERE username = ?")
 					.execute(Tuple.of(player), userAr -> {
 						if (userAr.failed()) {

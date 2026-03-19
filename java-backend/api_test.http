@@ -101,7 +101,7 @@ POST {{baseurl}}/api/lobby/ready
 Content-Type: application/json
 
 {
-    "username": "ivan",
+    "username": "mila",
     "ready": true
 }
 
@@ -188,3 +188,80 @@ POST {{baseurl}}/api/game/reset
 Content-Type: application/json
 
 {}
+
+
+### ==================================================
+### HIGHSCORES
+### ==================================================
+
+### Get highscores for Q5 (valid mode)
+### Erwartet: 200 + { mode, count, items[] } trié par points DESC puis createdAt ASC
+GET {{baseurl}}/api/highscores/Q5
+
+### Get highscores for Q10 (valid mode)
+### Erwartet: 200
+GET {{baseurl}}/api/highscores/Q10
+
+### Get highscores for Q20 (valid mode)
+### Erwartet: 200
+GET {{baseurl}}/api/highscores/Q20
+
+### Get highscores with invalid mode
+### Erwartet: 400 + { error: "...Q5, Q10 oder Q20..." }
+GET {{baseurl}}/api/highscores/Q15
+
+
+### --------------------------------------------------
+### Scenario check: disconnected player should still be persisted in highscores
+### --------------------------------------------------
+
+### 1) Register optional second user for scenario
+POST {{baseurl}}api/register
+Content-Type: application/json
+
+{
+    "username": "mila",
+    "password": "testpassword",
+    "rfid_uid": "mila123",
+    "display_name": "Mila"
+}
+
+### 2) Join lobby with two players (adjust controllerId to existing ones)
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "controllerId": "7263f0dc-e3b1-4e85-92e4-e5b77cd27db0"
+}
+
+### Join second player
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "mila",
+    "controllerId": "123:ABC:DEF"
+}
+
+### 3) Start short game with both players
+POST {{baseurl}}/api/game/start
+Content-Type: application/json
+
+{
+    "roundLength": "Q5",
+    "difficulties": ["EASY", "MEDIUM", "HARD"],
+    "categories": [1, 2],
+    "players": ["ivan", "mila"]
+}
+
+### 4) Simulate one disconnect during game (lobby-side disconnect)
+POST {{baseurl}}/api/lobby/leave
+Content-Type: application/json
+
+{
+    "username": "mila"
+}
+
+### 5) After game end, verify highscores contain persisted entries from that session
+GET {{baseurl}}/api/highscores/Q5

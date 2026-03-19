@@ -19,7 +19,9 @@ import com.example.lobby.Lobby;
 import com.example.lobby.LobbyController;
 import com.example.game.GameController;
 import com.example.game.GameService;
-import com.example.game.GameStateManager;
+import com.example.highscore.HighscoreController;
+import com.example.highscore.HighscoreRepository;
+import com.example.highscore.HighscoreService;
 
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Promise;
@@ -70,6 +72,11 @@ public class MainVerticle extends AbstractVerticle {
         PlayerService playerService = new PlayerService(vertx, playerRepository);
         Lobby lobby = new Lobby(vertx, vertx.eventBus());
         GameService gameService = new GameService(vertx, pool);
+        HighscoreRepository highscoreRepository = new HighscoreRepository(pool);
+        HighscoreService highscoreService = new HighscoreService(highscoreRepository);
+
+
+
 
         final List<HttpController> controllers = List.of(
                 new ObjectController(vertx),
@@ -78,7 +85,9 @@ public class MainVerticle extends AbstractVerticle {
                 new UserController(vertx),
                 new PlayerController(vertx, playerService),
                 new LobbyController(lobby),
-                new GameController(gameService, lobby)
+                new GameController(gameService, lobby),
+                new HighscoreController(highscoreService)
+
         );
 
         controllers.forEach(it -> it.registerRoutes(httpVerticle.router));
