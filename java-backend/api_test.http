@@ -154,3 +154,7 @@ Content-Type: application/json
 
 {}
 
+### Get game options
+### Erwartet: 200 + JSON mit modes, difficulties, categories
+GET {{baseurl}}/api/game/options
+
