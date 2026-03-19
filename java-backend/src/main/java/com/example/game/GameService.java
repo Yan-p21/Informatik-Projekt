@@ -595,6 +595,7 @@ public class GameService {
 		evaluationTimerId = vertx.setTimer(3000, id -> advanceAfterEvaluation());
 	}
 	// Diese Methode baut aus den aktuellen Antworten die Auswertungsdaten für die letzte Frage, damit sie im Frontend angezeigt und in der DB gespeichert werden können.
+
 	public void submitAnswer(String username, String answer, Handler<String> onSuccess, Handler<Throwable> onError) {
 		if (currentGame == null) {
 			onError.handle(new IllegalStateException("Kein Spiel aktiv"));
@@ -673,9 +674,6 @@ public class GameService {
 		double pointsAwarded = Math.round((basePoints * factor) * 100.0d) / 100.0d;
 		return new ScoringResult(pointsAwarded, timeBucket);
 	}
-
-
-
     /**
 	 * Zentrale EventBus-Emission für den kompletten Spielfluss.
 	 * Diese Events werden im MqttController nach MQTT gespiegelt.
@@ -737,6 +735,21 @@ public class GameService {
 					.put("timeoutMs", 3000)
 					.put("controllerIds", controllerIds));
 		});
+	}
+	// Diese Methode wird nach der EVALUATION-Phase aufgerufen, um entweder die nächste Frage zu laden oder das Spiel zu beenden, wenn alle Fragen gespielt wurden.
+	private void advanceAfterEvaluation() {
+		if (currentGame == null || currentGame.getState() != GameModel.GameState.EVALUATION) {
+			return;
+		}
+		evaluationTimerId = null;
+
+		int nextQuestionIndex = currentGame.getCurrentQuestionIndex() + 1;
+		if (nextQuestionIndex >= getRequiredQuestionCount(currentGame.getRoundLength())) {
+			finishGame();
+			return;
+		}
+
+		loadQuestion(nextQuestionIndex);
 	}
    
 
