@@ -92,7 +92,7 @@ POST {{baseurl}}/api/lobby/join
 Content-Type: application/json
 
 {
-    "username": "ivan",
+    "username": "",
     "controllerId": "ctrl-123"
 }
 
@@ -164,9 +164,9 @@ POST {{baseurl}}/api/game/start
 Content-Type: application/json
 
 {
-    "roundLength": "SHORT",
+    "roundLength": "Q5",
     "difficulties": ["EASY", "MEDIUM"],
     "categories": [1, 2],
-    "players": ["ivan", "alice"]
+    "players": ["ivan"]
 }
 
