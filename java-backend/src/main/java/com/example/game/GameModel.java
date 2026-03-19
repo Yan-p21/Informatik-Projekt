@@ -121,9 +121,111 @@ public class GameModel {
 			return options;
 		}
 	}
+    // --- Getter und Setter ---
+
+	public Long getGameSessionId() {
+		return gameSessionId;
+	}
+
+	public void setGameSessionId(Long gameSessionId) {
+		this.gameSessionId = gameSessionId;
+	}
+
+	public GameState getState() {
+		return state;
+	}
+
+	/** Wechselt den State – z.B. setState(GameState.COUNTDOWN) */
+	public void setState(GameState state) {
+		this.state = state;
+	}
+
+	public String getRoundLength() {
+		return roundLength;
+	}
+
+	public void setRoundLength(String roundLength) {
+		this.roundLength = roundLength;
+	}
+
+	public List<String> getPlayers() {
+		return players;
+	}
+
+	public void setPlayers(List<String> players) {
+		this.players = players == null ? new ArrayList<>() : new ArrayList<>(players);
+		this.playerScores = new LinkedHashMap<>();
+		this.players.forEach(player -> this.playerScores.put(player, 0.0d));
+	}
+
+	public Question getCurrentQuestion() {
+		return currentQuestion;
+	}
+
+	public void setCurrentQuestion(Question currentQuestion) {
+		this.currentQuestion = currentQuestion;
+	}
+
+	public int getCurrentQuestionIndex() {
+		return currentQuestionIndex;
+	}
+
+	public void setCurrentQuestionIndex(int currentQuestionIndex) {
+		this.currentQuestionIndex = currentQuestionIndex;
+	}
+
+	public long getQuestionStartedAtEpochMs() {
+		return questionStartedAtEpochMs;
+	}
+
+	public void setQuestionStartedAtEpochMs(long questionStartedAtEpochMs) {
+		this.questionStartedAtEpochMs = questionStartedAtEpochMs;
+	}
+
+	public int getQuestionDurationSeconds() {
+		return questionDurationSeconds;
+	}
+
+	public void setQuestionDurationSeconds(int questionDurationSeconds) {
+		this.questionDurationSeconds = questionDurationSeconds;
+	}
+
+	public int getAnswersReceived() {
+		return answersReceived;
+	}
+
+	public void setAnswersReceived(int answersReceived) {
+		this.answersReceived = answersReceived;
+	}
+
+	public String getLastCorrectOption() {
+		return lastCorrectOption;
+	}
+
+	public void setLastCorrectOption(String lastCorrectOption) {
+		this.lastCorrectOption = lastCorrectOption;
+	}
+
+	public Map<String, Double> getPlayerScores() {
+		return playerScores;
+	}
+
+	public void setPlayerScores(Map<String, Double> playerScores) {
+		this.playerScores = playerScores == null ? new LinkedHashMap<>() : new LinkedHashMap<>(playerScores);
+	}
+
+	public Map<String, EvaluationResult> getLastQuestionResults() {
+		return lastQuestionResults;
+	}
+
+	public void setLastQuestionResults(Map<String, EvaluationResult> lastQuestionResults) {
+		this.lastQuestionResults = lastQuestionResults == null ? new LinkedHashMap<>() : new LinkedHashMap<>(lastQuestionResults);
+	}
+
+}
 
 	
 
 
 
-}
+
