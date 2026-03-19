@@ -421,9 +421,136 @@ public class GameService {
 					});
 		});
 	}
+    private void loadQuestion(int questionIndex) {
+		if (currentGame == null) {
+			return;
+		}
+
+		StringBuilder questionSql = new StringBuilder("""
+				SELECT q.id,
+				       q.question_text,
+				       q.difficulty,
+				       q.correct_option,
+				       c.name AS category_name
+				FROM questions q
+				LEFT JOIN categories c ON c.id = q.category_id
+				WHERE q.is_active = 1
+				""");
+		List<Object> queryParams = new java.util.ArrayList<>();
+
+		if (!selectedDifficulties.isEmpty()) {
+			String diffPlaceholders = selectedDifficulties.stream().map(v -> "?").collect(Collectors.joining(","));
+			questionSql.append(" AND q.difficulty IN (").append(diffPlaceholders).append(")");
+			queryParams.addAll(selectedDifficulties);
+		}
+
+		if (!selectedCategories.isEmpty()) {
+			String categoryPlaceholders = selectedCategories.stream().map(v -> "?").collect(Collectors.joining(","));
+			questionSql.append(" AND q.category_id IN (").append(categoryPlaceholders).append(")");
+			queryParams.addAll(selectedCategories);
+		}
+
+		if (!usedQuestionIds.isEmpty()) {
+			String usedQuestionPlaceholders = usedQuestionIds.stream().map(v -> "?").collect(Collectors.joining(","));
+			questionSql.append(" AND q.id NOT IN (").append(usedQuestionPlaceholders).append(")");
+			queryParams.addAll(usedQuestionIds);
+		}
+
+		questionSql.append(" ORDER BY RAND() LIMIT 1");
+
+		db.preparedQuery(questionSql.toString()).execute(Tuple.wrap(queryParams), questionAr -> {
+			if (questionAr.failed()) {
+				logger.error("Frage konnte nicht geladen werden: {}", questionAr.cause().getMessage());
+				currentGame.setState(GameModel.GameState.ABORTED);
+				publishGameLifecycleEvent("game_aborted", new JsonObject().put("reason", "question-load-failed"));
+				return;
+			}
+
+			Row firstRow = questionAr.result().iterator().hasNext() ? questionAr.result().iterator().next() : null;
+			if (firstRow == null) {
+				logger.warn("Keine aktive Frage gefunden");
+				currentGame.setState(GameModel.GameState.ABORTED);
+				publishGameLifecycleEvent("game_aborted", new JsonObject().put("reason", "no-question-available"));
+				return;
+			}
+
+			GameModel.Question question = new GameModel.Question();
+			question.setId(firstRow.getLong("id"));
+			question.setQuestionText(firstRow.getString("question_text"));
+			question.setCategory(firstRow.getString("category_name"));
+			question.setDifficulty(firstRow.getString("difficulty"));
+			question.setCorrectOption(firstRow.getString("correct_option"));
+			usedQuestionIds.add(question.getId());
+
+			String optionsSql = """
+					SELECT option_letter, option_text
+					FROM question_options
+					WHERE question_id = ?
+					ORDER BY option_letter
+					""";
+
+			db.preparedQuery(optionsSql).execute(Tuple.of(question.getId()), optionsAr -> {
+				if (optionsAr.failed()) {
+					logger.error("Antwortoptionen konnten nicht geladen werden: {}", optionsAr.cause().getMessage());
+					currentGame.setState(GameModel.GameState.ABORTED);
+					return;
+				}
+
+				for (Row optionRow : optionsAr.result()) {
+					question.getOptions().put(optionRow.getString("option_letter"), optionRow.getString("option_text"));
+				}
+
+				currentGame.setCurrentQuestion(question);
+					currentGame.setCurrentQuestionIndex(questionIndex);
+				currentGame.setQuestionStartedAtEpochMs(System.currentTimeMillis());
+				currentGame.setQuestionDurationSeconds(30);
+				currentGame.setAnswersReceived(0);
+				currentGame.setLastCorrectOption(null);
+				currentGame.setLastQuestionResults(new LinkedHashMap<>());
+				currentGame.setState(GameModel.GameState.QUESTION);
+				currentAnswers.clear();
+					if (evaluationTimerId != null) {
+						vertx.cancelTimer(evaluationTimerId);
+						evaluationTimerId = null;
+					}
+
+				questionTimerId = vertx.setTimer(30_000, t -> closeCurrentQuestion("timeout"));
+
+					db.preparedQuery("INSERT INTO game_session_questions (game_session_id, question_index, question_id, asked_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)")
+							.execute(Tuple.of(currentGame.getGameSessionId(), questionIndex + 1, question.getId()), questionInsertAr -> {
+								if (questionInsertAr.failed()) {
+									logger.warn("Frage konnte nicht in game_session_questions gespeichert werden: {}", questionInsertAr.cause().getMessage());
+								}
+							});
+
+				db.preparedQuery("UPDATE game_sessions SET state = 'QUESTION' WHERE id = ?")
+						.execute(Tuple.of(currentGame.getGameSessionId()), updateAr -> {
+							if (updateAr.failed()) {
+								logger.warn("DB-State konnte nicht auf QUESTION gesetzt werden: {}", updateAr.cause().getMessage());
+							}
+						});
+
+					String sourceState = questionIndex == 0 ? "COUNTDOWN" : "EVALUATION";
+					logger.info("State-Übergang: {} → QUESTION (questionId={}, index={})", sourceState, question.getId(), questionIndex);
+
+					// Spielfluss-Event: neue Frage gestartet.
+					// Die Antwortoptionen werden mitgesendet (OHNE correctOption), damit
+					// der Web-Controller und Hardware-Controller die Frage direkt anzeigen können.
+					JsonObject optionsJson = new JsonObject();
+					question.getOptions().forEach(optionsJson::put);
+
+					publishGameLifecycleEvent("question_started", new JsonObject()
+							.put("questionIndex", questionIndex + 1)
+							.put("questionId", question.getId())
+							.put("questionText", question.getQuestionText())
+							.put("options", optionsJson)       // A/B/C/D Texte (kein correctOption!)
+							.put("difficulty", question.getDifficulty())
+							.put("durationSeconds", 30)
+							.put("state", currentGame.getState().name()));
+			});
+		});
+	}
 
 	
-
-   
 
 }
