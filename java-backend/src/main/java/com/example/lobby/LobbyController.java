@@ -21,9 +21,11 @@ import org.slf4j.LoggerFactory;
 public class LobbyController implements HttpController {
     private static final Logger logger = LoggerFactory.getLogger(LobbyController.class);
     private final Lobby lobby;
+    private final JDBCPool db;
 
     public LobbyController(Lobby lobby) {
         this.lobby = lobby;
+        this.db = DatabaseClient.getInstance();
     }
 
     @Override
@@ -48,7 +50,6 @@ public class LobbyController implements HttpController {
 
     // API handler for a player joining the lobby
     private void handleJoinLobby(RoutingContext ctx) {
-
         // Parse and validate input
         JsonObject body = ctx.body().asJsonObject();
         if (body == null) {
@@ -56,19 +57,21 @@ public class LobbyController implements HttpController {
             return;
         }
 
-        String username = body.getString("username");
-        String controllerId = body.getString("controllerId");
-        if (controllerId == null || controllerId.isBlank()) {
-            controllerId = body.getString("controller_id");
+        String usernameRaw = body.getString("username");
+        String controllerIdRaw = body.getString("controllerId");
+        if (controllerIdRaw == null || controllerIdRaw.isBlank()) {
+            controllerIdRaw = body.getString("controller_id");
         }
 
-        if (username == null || controllerId == null || username.isBlank() || controllerId.isBlank()) {
+        // Basic validation
+        if (usernameRaw == null || controllerIdRaw == null || usernameRaw.isBlank() || controllerIdRaw.isBlank()) {
             ctx.response().setStatusCode(400).end("Username and controllerId required");
             return;
         }
 
-        username = username.trim(); // sanitize input
-        controllerId = controllerId.trim();
+        // Effective final versions for lambda capture
+        final String username = usernameRaw.trim();
+        final String controllerId = controllerIdRaw.trim();
 
         // Check if user is already in lobby with a different controllerId
         String currentControllerId = lobby.getPlayerControllerId(username);
@@ -79,16 +82,93 @@ public class LobbyController implements HttpController {
             return;
         }
 
-        // Add or update player in lobby
-
-        // If it's a new player and lobby is full, reject the request
-        boolean isNewPlayer = currentControllerId == null;
-        if (isNewPlayer && lobby.getLobbySnapshot().size() >= lobby.getMaxPlayers()) {
-            ctx.response().setStatusCode(409).end("Lobby is full");
+        // Validate DB state: user exists, controller exists/available, and handle binding
+        if (db == null) {
+            logger.error("Database not initialized");
+            ctx.response().setStatusCode(500).end("DB not initialized");
             return;
         }
 
-        // Create or update player in lobby and mark as connected
+        //
+        String sql = """
+            SELECT u.id AS user_id, c.controller_id, c.assigned_user_id, c.status
+            FROM users u
+            LEFT JOIN controllers c ON c.controller_id = ?
+            WHERE u.username = ?
+            LIMIT 1
+            """;
+
+        db.preparedQuery(sql).execute(Tuple.of(controllerId, username), ar -> {
+            if (ar.failed()) {
+                logger.error("DB error during join validation: {}", ar.cause().getMessage());
+                ctx.response().setStatusCode(500).end("DB error");
+                return;
+            }
+
+            Row row = ar.result().iterator().hasNext() ? ar.result().iterator().next() : null;
+            if (row == null) {
+                ctx.response().setStatusCode(404).end("User not found");
+                return;
+            }
+
+            Long userId = row.getLong("user_id");
+            String foundControllerId = row.getString("controller_id");
+            Long assignedUserId = row.getLong("assigned_user_id");
+            String controllerStatus = row.getString("status");
+
+            // Controller not found
+            if (foundControllerId == null) {
+                ctx.response().setStatusCode(404).end("Controller not found");
+                return;
+            }
+
+            // Controller offline
+            if ("OFFLINE".equals(controllerStatus)) {
+                ctx.response().setStatusCode(409).end("Controller offline");
+                return;
+            }
+
+            // Controller assigned to another user, or auto-bind if free
+            if (assignedUserId != null && !assignedUserId.equals(userId)) {
+                ctx.response().setStatusCode(409).end("Controller is assigned to another user");
+                return;
+            }
+
+            if (assignedUserId == null) {
+                // Try to auto-bind controller to this user
+                String bindSql = """
+                    UPDATE controllers
+                    SET assigned_user_id = ?, status = 'ASSIGNED'
+                    WHERE controller_id = ?
+                      AND assigned_user_id IS NULL
+                      AND status <> 'OFFLINE'
+                    """;
+
+                db.preparedQuery(bindSql).execute(Tuple.of(userId, controllerId), bindAr -> {
+                    if (bindAr.failed()) {
+                        logger.error("DB error during auto-bind: {}", bindAr.cause().getMessage());
+                        ctx.response().setStatusCode(500).end("DB error");
+                        return;
+                    }
+
+                    if (bindAr.result().rowCount() == 0) {
+                        ctx.response().setStatusCode(409).end("Controller not available for binding");
+                        return;
+                    }
+
+                    addPlayerToLobby(ctx, username, controllerId);
+                });
+                return;
+            }
+
+            // Controller is already assigned to this user, proceed to join
+            addPlayerToLobby(ctx, username, controllerId);
+        });
+    }
+
+    private void addPlayerToLobby(RoutingContext ctx, String username, String controllerId) {
+        boolean isNewPlayer = !lobby.isPlayerConnected(username);
+
         boolean added = lobby.addPlayer(username, controllerId);
         if (!added) {
             ctx.response().setStatusCode(409).end("Lobby is full");
@@ -97,12 +177,11 @@ public class LobbyController implements HttpController {
 
         logger.info("Player '{}' joined lobby with controller '{}'", username, controllerId);
 
-        // Respond with the player's lobby state
         JsonObject response = new JsonObject()
                 .put("ok", true)
                 .put("username", username)
                 .put("controllerId", controllerId)
-            .put("controller_id", controllerId)
+                .put("controller_id", controllerId)
                 .put("connected", true)
                 .put("joinedAt", LocalDateTime.now().toString());
 
@@ -110,7 +189,6 @@ public class LobbyController implements HttpController {
             .putHeader("content-type", "application/json")
             .setStatusCode(isNewPlayer ? 201 : 200)
             .end(response.encode());
-
     }
 
     // API handler for a player setting their ready status
