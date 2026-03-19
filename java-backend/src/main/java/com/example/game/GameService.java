@@ -751,6 +751,31 @@ public class GameService {
 
 		loadQuestion(nextQuestionIndex);
 	}
+	// Diese Methode setzt den Spielstatus auf END, speichert die Ergebnisse der Session und der Spieler in der DB und publiziert das "game_finished"-Event mit den finalen Ergebnissen.
+	private void finishGame() {
+		if (currentGame == null) {
+			return;
+		}
+
+		currentGame.setState(GameModel.GameState.END);
+		currentGame.setAnswersReceived(0);
+		persistSessionResultsAndHighscores();
+
+		db.preparedQuery("UPDATE game_sessions SET state = 'ENDED', ended_at = CURRENT_TIMESTAMP WHERE id = ?")
+				.execute(Tuple.of(currentGame.getGameSessionId()), updateAr -> {
+					if (updateAr.failed()) {
+						logger.warn("DB-State konnte nicht auf ENDED gesetzt werden: {}", updateAr.cause().getMessage());
+					}
+				});
+
+		logger.info("State-Übergang: EVALUATION → END (sessionId={})", currentGame.getGameSessionId());
+
+		// Spielfluss-Event: Spiel ist beendet.
+		publishGameLifecycleEvent("game_finished", new JsonObject()
+				.put("state", currentGame.getState().name())
+				.put("finalResults", currentGame.toJson().getJsonArray("finalResults")));
+	}
+
    
 
 }
