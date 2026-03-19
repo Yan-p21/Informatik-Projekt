@@ -896,10 +896,124 @@ public class GameService {
 			}
 		}
 	}
+	// Getter für den aktuellen Spielstatus, damit er im Controller abgefragt werden kann
+	public GameModel getCurrentGame() {
+		return currentGame;
+	}
+	// Diese Methode speichert die Ergebnisse der Session und der Spieler in der DB, damit sie später in der Highscore-Liste angezeigt werden können.
+	private void persistSessionResultsAndHighscores() {
+		if (currentGame == null) {
+			return;
+		}
 
+		for (String player : currentGame.getPlayers()) {
+			db.preparedQuery("SELECT id FROM users WHERE username = ?")
+					.execute(Tuple.of(player), userAr -> {
+						if (userAr.failed()) {
+							logger.warn("User lookup für Endergebnis fehlgeschlagen: {}", userAr.cause().getMessage());
+							return;
+						}
 
+						Row userRow = userAr.result().iterator().hasNext() ? userAr.result().iterator().next() : null;
+						if (userRow == null) {
+							return;
+						}
 
+						Long userId = userRow.getLong("id");
+						double totalPoints = currentGame.getPlayerScores().getOrDefault(player, 0.0d);
 
-   
+						db.preparedQuery("""
+							INSERT INTO game_session_results (game_session_id, user_id, total_points, total_response_time_ms, correct_count, answered_count)
+							VALUES (?, ?, ?,
+							  (SELECT COALESCE(SUM(response_time_ms), 0) FROM game_answers WHERE game_session_id = ? AND user_id = ?),
+							  (SELECT COUNT(*) FROM game_answers WHERE game_session_id = ? AND user_id = ? AND is_correct = 1),
+							  (SELECT COUNT(*) FROM game_answers WHERE game_session_id = ? AND user_id = ?)
+							)
+							ON DUPLICATE KEY UPDATE
+							  total_points = VALUES(total_points),
+							  total_response_time_ms = VALUES(total_response_time_ms),
+							  correct_count = VALUES(correct_count),
+							  answered_count = VALUES(answered_count),
+							  computed_at = CURRENT_TIMESTAMP
+							""")
+							.execute(Tuple.of(
+									currentGame.getGameSessionId(), userId, totalPoints,
+									currentGame.getGameSessionId(), userId,
+									currentGame.getGameSessionId(), userId,
+									currentGame.getGameSessionId(), userId
+							), resultAr -> {
+								if (resultAr.failed()) {
+									logger.warn("game_session_results Speichern fehlgeschlagen: {}", resultAr.cause().getMessage());
+									return;
+								}
 
+								db.preparedQuery("""
+									INSERT INTO highscores (round_length, user_id, game_session_id, total_points, total_response_time_ms)
+									VALUES (?, ?, ?, ?,
+									  (SELECT COALESCE(SUM(response_time_ms), 0) FROM game_answers WHERE game_session_id = ? AND user_id = ?)
+									)
+									""")
+									.execute(Tuple.of(
+											currentGame.getRoundLength(),
+											userId,
+											currentGame.getGameSessionId(),
+											totalPoints,
+											currentGame.getGameSessionId(),
+											userId
+									), highscoreAr -> {
+										if (highscoreAr.failed()) {
+											logger.warn("highscore Speichern fehlgeschlagen: {}", highscoreAr.cause().getMessage());
+										}
+									});
+							});
+					});
+		}
+	}
+	// Diese Methode speichert die Antwort eines Spielers in der DB, damit sie später für die Auswertung und Highscore-Berechnung verwendet werden kann.
+	private void persistAnswer(String username, AnswerSubmission submission) {
+		if (currentGame == null || currentGame.getCurrentQuestion() == null || submission == null) {
+			return;
+		}
+
+		db.preparedQuery("SELECT id FROM users WHERE username = ?")
+				.execute(Tuple.of(username), userAr -> {
+					if (userAr.failed()) {
+						logger.warn("User lookup für Punkte konnte nicht ausgeführt werden: {}", userAr.cause().getMessage());
+						return;
+					}
+
+					Row userRow = userAr.result().iterator().hasNext() ? userAr.result().iterator().next() : null;
+					if (userRow == null) {
+						return;
+					}
+
+					Long userId = userRow.getLong("id");
+					db.preparedQuery("""
+						INSERT INTO game_answers (game_session_id, user_id, question_id, answered_option, response_time_ms, time_bucket, is_correct, points_awarded)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+						ON DUPLICATE KEY UPDATE
+						  answered_option = VALUES(answered_option),
+						  response_time_ms = VALUES(response_time_ms),
+						  time_bucket = VALUES(time_bucket),
+						  is_correct = VALUES(is_correct),
+						  points_awarded = VALUES(points_awarded)
+						""")
+							.execute(Tuple.of(
+									currentGame.getGameSessionId(),
+									userId,
+									currentGame.getCurrentQuestion().getId(),
+									submission.selectedOption,
+									submission.responseTimeMs,
+									submission.timeBucket,
+									submission.correct ? 1 : 0,
+									submission.pointsAwarded
+							), insertAr -> {
+								if (insertAr.failed()) {
+									logger.warn("Antwort konnte nicht gespeichert werden: {}", insertAr.cause().getMessage());
+								}
+							});
+				});
+	}
 }
+
+	
