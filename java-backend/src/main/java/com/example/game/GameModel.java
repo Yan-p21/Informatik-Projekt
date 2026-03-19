@@ -9,6 +9,121 @@ import java.util.List;
 import java.util.Map;
 
 public class GameModel {
+    public enum GameState {
+		LOBBY,
+		COUNTDOWN,
+		QUESTION,
+		EVALUATION,
+		END,
+		ABORTED  // Spiel wurde vorzeitig abgebrochen (z.B. alle Spieler disconnected)
+	}
+
+	// Eindeutige ID der Session in der Datenbank
+	private Long gameSessionId;
+
+	// Aktueller Zustand der State-Machine
+	private GameState state;
+
+	// Anzahl der Fragen: "Q5", "Q10" oder "Q20"
+	private String roundLength;
+
+	// Benutzernamen der Spieler, die beim Start dabei waren
+	private List<String> players;
+
+	// Aktuelle Frage (wird in Teil 3 gesetzt)
+	private Question currentQuestion;
+
+	// Index der aktuellen Frage, startet bei -1 solange noch keine aktiv ist
+	private int currentQuestionIndex = -1;
+
+	// Frage-Statusdaten für Teil 4
+	private long questionStartedAtEpochMs;
+	private int questionDurationSeconds = 30;
+	private int answersReceived;
+	private String lastCorrectOption;
+	private Map<String, Double> playerScores = new LinkedHashMap<>();
+	private Map<String, EvaluationResult> lastQuestionResults = new LinkedHashMap<>();
+
+    public GameModel(Long gameSessionId, String roundLength, List<String> players) {
+		this.gameSessionId = gameSessionId;
+		this.roundLength = roundLength;
+		this.players = players == null ? new ArrayList<>() : new ArrayList<>(players);
+		this.state = GameState.LOBBY; // Startzustand
+		this.players.forEach(player -> this.playerScores.put(player, 0.0d));
+	}
+    public static class Question {
+		private Long id;
+		private String questionText;
+		private String category;
+		private String difficulty;
+		private String correctOption;
+		private Map<String, String> options = new LinkedHashMap<>();
+
+		public JsonObject toJson(boolean includeCorrectOption) {
+			JsonObject optionsJson = new JsonObject();
+			options.forEach(optionsJson::put);
+
+			JsonObject json = new JsonObject()
+					.put("id", id)
+					.put("questionText", questionText)
+					.put("category", category)
+					.put("difficulty", difficulty)
+					.put("options", optionsJson);
+
+			if (includeCorrectOption) {
+				json.put("correctOption", correctOption);
+			}
+
+			return json;
+		}
+
+		public Long getId() {
+			return id;
+		}
+
+		public void setId(Long id) {
+			this.id = id;
+		}
+
+		public String getQuestionText() {
+			return questionText;
+		}
+
+		public void setQuestionText(String questionText) {
+			this.questionText = questionText;
+		}
+
+		public String getDifficulty() {
+			return difficulty;
+		}
+
+		public String getCategory() {
+			return category;
+		}
+
+		public void setCategory(String category) {
+			this.category = category;
+		}
+
+		public void setDifficulty(String difficulty) {
+			this.difficulty = difficulty;
+		}
+
+		public String getCorrectOption() {
+			return correctOption;
+		}
+
+		public void setCorrectOption(String correctOption) {
+			this.correctOption = correctOption;
+		}
+
+		public Map<String, String> getOptions() {
+			return options;
+		}
+	}
+
+	
+
 
 
 }
