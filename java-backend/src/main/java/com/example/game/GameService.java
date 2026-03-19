@@ -326,6 +326,103 @@ public class GameService {
 			});
 		});
 	}
+	private void persistSessionContext(Long gameSessionId,
+			List<Long> categories,
+			List<String> players,
+			Handler<Void> onSuccess,
+			Handler<Throwable> onError) {
+		persistSessionCategories(gameSessionId, categories,
+				ignored -> persistSessionPlayers(gameSessionId, players, onSuccess, onError),
+				onError);
+	}
+
+	private void persistSessionCategories(Long gameSessionId,
+			List<Long> categories,
+			Handler<Void> onSuccess,
+			Handler<Throwable> onError) {
+		if (categories == null || categories.isEmpty()) {
+			onSuccess.handle(null);
+			return;
+		}
+
+		List<Tuple> batch = categories.stream()
+				.map(categoryId -> Tuple.of(gameSessionId, categoryId))
+				.toList();
+
+		db.preparedQuery("""
+				INSERT INTO game_session_categories (game_session_id, category_id)
+				VALUES (?, ?)
+				""")
+				.executeBatch(batch, insertAr -> {
+					if (insertAr.failed()) {
+						onError.handle(insertAr.cause());
+						return;
+					}
+					onSuccess.handle(null);
+				});
+	}
+
+	private void persistSessionPlayers(Long gameSessionId,
+			List<String> players,
+			Handler<Void> onSuccess,
+			Handler<Throwable> onError) {
+		if (players == null || players.isEmpty()) {
+			onSuccess.handle(null);
+			return;
+		}
+
+		List<String> normalizedPlayers = players.stream()
+				.filter(name -> name != null && !name.isBlank())
+				.distinct()
+				.toList();
+		if (normalizedPlayers.isEmpty()) {
+			onSuccess.handle(null);
+			return;
+		}
+
+		String placeholders = normalizedPlayers.stream().map(name -> "?").collect(Collectors.joining(","));
+		String sql = "SELECT id, username FROM users WHERE username IN (" + placeholders + ")";
+		List<Object> params = new ArrayList<>(normalizedPlayers);
+
+		db.preparedQuery(sql).execute(Tuple.wrap(params), userLookupAr -> {
+			if (userLookupAr.failed()) {
+				onError.handle(userLookupAr.cause());
+				return;
+			}
+
+			Map<String, Long> userIdByUsername = new LinkedHashMap<>();
+			for (Row row : userLookupAr.result()) {
+				userIdByUsername.put(row.getString("username"), row.getLong("id"));
+			}
+
+			List<String> missingUsers = normalizedPlayers.stream()
+					.filter(username -> !userIdByUsername.containsKey(username))
+					.toList();
+			if (!missingUsers.isEmpty()) {
+				onError.handle(new IllegalArgumentException("Unbekannte Spieler: " + String.join(", ", missingUsers)));
+				return;
+			}
+
+			List<Tuple> batch = new ArrayList<>();
+			for (String username : normalizedPlayers) {
+				batch.add(Tuple.of(gameSessionId, userIdByUsername.get(username), 1));
+			}
+
+			db.preparedQuery("""
+					INSERT INTO game_session_players (game_session_id, user_id, is_ready)
+					VALUES (?, ?, ?)
+					""")
+					.executeBatch(batch, insertPlayersAr -> {
+						if (insertPlayersAr.failed()) {
+							onError.handle(insertPlayersAr.cause());
+							return;
+						}
+						onSuccess.handle(null);
+					});
+		});
+	}
+
+	
 
    
 
