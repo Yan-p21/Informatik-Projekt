@@ -158,3 +158,15 @@ Content-Type: application/json
 ### Erwartet: 200 + JSON mit modes, difficulties, categories
 GET {{baseurl}}/api/game/options
 
+### Start game
+### Erwartet: 200 + JSON mit Spielinformationen
+POST {{baseurl}}/api/game/start
+Content-Type: application/json
+
+{
+    "roundLength": "SHORT",
+    "difficulties": ["EASY", "MEDIUM"],
+    "categories": [1, 2],
+    "players": ["ivan", "alice"]
+}
+

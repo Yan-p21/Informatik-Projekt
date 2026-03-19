@@ -169,6 +169,7 @@ public class GameService {
 				.filter(value -> !value.isBlank())
 				.toList();
     }
+    // AnswerSubmission ist eine Hilfsklasse, die die Antwort eines Spielers auf eine Frage repräsentiert, einschließlich der ausgewählten Option, ob die Antwort korrekt war, der vergebenen Punkte, der benötigten Zeit und des Zeit-Buckets für die Punkteberechnung
     private static class AnswerSubmission {
 		private final String selectedOption;
 		private final boolean correct;
@@ -183,9 +184,8 @@ public class GameService {
 			this.responseTimeMs = responseTimeMs;
 			this.timeBucket = timeBucket;
 		}
-	}
-
-
-
+	
+    } 
+   
 
 }
