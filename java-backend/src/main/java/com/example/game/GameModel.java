@@ -221,6 +221,49 @@ public class GameModel {
 	public void setLastQuestionResults(Map<String, EvaluationResult> lastQuestionResults) {
 		this.lastQuestionResults = lastQuestionResults == null ? new LinkedHashMap<>() : new LinkedHashMap<>(lastQuestionResults);
 	}
+    //die Brücke zwischen Backend und UI: Alle relevanten Daten des GameModel werden in ein JsonObject umgewandelt, das dann an die UI gesendet werden kann.
+    public JsonObject toJson() {
+		JsonObject playerScoresJson = new JsonObject();
+		playerScores.forEach(playerScoresJson::put);
+
+		JsonObject json = new JsonObject()
+				.put("gameSessionId", gameSessionId)
+				.put("state", state.name())
+				.put("roundLength", roundLength)
+				.put("players", new JsonArray(players))
+				.put("currentQuestionIndex", currentQuestionIndex)
+				.put("answersReceived", answersReceived)
+				.put("playerScores", playerScoresJson);
+
+		if (currentQuestion != null) {
+			json.put("currentQuestion", currentQuestion.toJson(false));
+		}
+
+		if (state == GameState.QUESTION) {
+			json.put("questionStartedAtEpochMs", questionStartedAtEpochMs)
+					.put("questionDurationSeconds", questionDurationSeconds);
+		}
+
+		if (state == GameState.EVALUATION) {
+			JsonArray resultArray = new JsonArray();
+			lastQuestionResults.values().forEach(result -> resultArray.add(result.toJson()));
+			json.put("evaluation", new JsonObject()
+					.put("correctOption", lastCorrectOption)
+					.put("answersReceived", answersReceived)
+					.put("results", resultArray));
+		}
+
+		if (state == GameState.END) {
+			JsonArray finalResults = new JsonArray();
+			playerScores.forEach((player, score) -> finalResults.add(new JsonObject()
+					.put("username", player)
+					.put("totalPoints", score)));
+			json.put("finalResults", finalResults);
+		}
+
+		return json;
+	}
+
 
 }
 
