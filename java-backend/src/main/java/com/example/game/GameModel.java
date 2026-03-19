@@ -263,6 +263,88 @@ public class GameModel {
 
 		return json;
 	}
+    //true, wenn der Spieler entfernt wurde; false wenn er nicht in der Liste war
+    public boolean removeActivePlayer(String username) {
+		return this.players.remove(username);
+	}
+    // --- Innere Klasse für die Auswertungsergebnisse einer Frage ---
+    public static class EvaluationResult {
+		private String username;
+		private String selectedOption;
+		private boolean correct;
+		private double pointsAwarded;
+		private double totalPoints;
+		private long responseTimeMs;
+		private String timeBucket;
+
+		public JsonObject toJson() {
+			return new JsonObject()
+					.put("username", username)
+					.put("selectedOption", selectedOption)
+					.put("correct", correct)
+					.put("pointsAwarded", pointsAwarded)
+					.put("totalPoints", totalPoints)
+					.put("responseTimeMs", responseTimeMs)
+					.put("timeBucket", timeBucket);
+		}
+
+		public String getUsername() {
+			return username;
+		}
+
+		public void setUsername(String username) {
+			this.username = username;
+		}
+
+		public String getSelectedOption() {
+			return selectedOption;
+		}
+
+		public void setSelectedOption(String selectedOption) {
+			this.selectedOption = selectedOption;
+		}
+
+		public boolean isCorrect() {
+			return correct;
+		}
+
+		public void setCorrect(boolean correct) {
+			this.correct = correct;
+		}
+
+		public double getPointsAwarded() {
+			return pointsAwarded;
+		}
+
+		public void setPointsAwarded(double pointsAwarded) {
+			this.pointsAwarded = pointsAwarded;
+		}
+
+		public double getTotalPoints() {
+			return totalPoints;
+		}
+
+		public void setTotalPoints(double totalPoints) {
+			this.totalPoints = totalPoints;
+		}
+
+		public long getResponseTimeMs() {
+			return responseTimeMs;
+		}
+
+		public void setResponseTimeMs(long responseTimeMs) {
+			this.responseTimeMs = responseTimeMs;
+		}
+
+		public String getTimeBucket() {
+			return timeBucket;
+		}
+
+		public void setTimeBucket(String timeBucket) {
+			this.timeBucket = timeBucket;
+		}
+	}
+
 
 
 }
