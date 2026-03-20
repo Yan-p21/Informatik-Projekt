@@ -86,6 +86,14 @@ const refs = {
   evaluationCorrect: document.getElementById("evaluation-correct"),
   evaluationResultsBody: document.getElementById("evaluation-results-body"),
   evaluationStandingsBody: document.getElementById("evaluation-standings-body"),
+
+  // Highscores: Modus-Tabs, Statuszeile, Tabelle und Zurück-Button.
+  highscoreTabQ5: document.getElementById("highscore-tab-q5"),
+  highscoreTabQ10: document.getElementById("highscore-tab-q10"),
+  highscoreTabQ20: document.getElementById("highscore-tab-q20"),
+  highscoreStatus: document.getElementById("highscore-status"),
+  highscoreTableBody: document.getElementById("highscore-table-body"),
+  highscoreBackLobby: document.getElementById("highscore-back-lobby"),
 };
 
 // Globaler Frontend-Zustand.
@@ -110,6 +118,9 @@ const appState = {
   gameStatus: null,
   gameStatusPollTimerId: null,
   answeredQuestionIndex: null,
+
+  // Highscore-Modus der aktiven Registerkarte.
+  selectedHighscoreMode: "Q5",
 };
 
 // Alle View-Container als echte DOM-Elemente.
@@ -221,6 +232,20 @@ function getOwnScore(playerScores) {
     return 0;
   }
   return Number(playerScores[appState.currentUsername] || 0);
+}
+
+// Formatiert ISO-Datum für die Highscore-Tabelle benutzerfreundlich.
+function formatDateTime(dateTimeValue) {
+  if (!dateTimeValue) {
+    return "-";
+  }
+
+  const asDate = new Date(dateTimeValue);
+  if (Number.isNaN(asDate.getTime())) {
+    return String(dateTimeValue);
+  }
+
+  return asDate.toLocaleString("de-DE");
 }
 
 // HTTP-Helfer: POST mit JSON-Body, Rückgabe inkl. Status + Text.
@@ -892,6 +917,100 @@ function bindGameEvents() {
   });
 }
 
+// Markiert den aktiven Highscore-Tab (Q5/Q10/Q20).
+function updateHighscoreTabsUi() {
+  const tabs = [refs.highscoreTabQ5, refs.highscoreTabQ10, refs.highscoreTabQ20];
+  tabs.forEach((tabButton) => {
+    if (!tabButton) {
+      return;
+    }
+
+    const mode = tabButton.getAttribute("data-mode");
+    tabButton.classList.toggle("active", mode === appState.selectedHighscoreMode);
+  });
+}
+
+// Rendert die Highscore-Einträge in die Tabelle.
+function renderHighscores(items) {
+  if (!refs.highscoreTableBody) {
+    return;
+  }
+
+  refs.highscoreTableBody.innerHTML = "";
+
+  if (!items || items.length === 0) {
+    refs.highscoreTableBody.innerHTML = '<tr><td colspan="4" class="highscore-empty">Keine Daten</td></tr>';
+    return;
+  }
+
+  items.forEach((entry, index) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${index + 1}</td>
+      <td>${entry.displayName || entry.username || "-"}</td>
+      <td>${formatPoints(entry.totalPoints)}</td>
+      <td>${formatDateTime(entry.createdAt)}</td>
+    `;
+    refs.highscoreTableBody.appendChild(row);
+  });
+}
+
+// Lädt Top-20-Highscores für den gewählten Modus über REST.
+async function refreshHighscores(manual = false) {
+  const mode = appState.selectedHighscoreMode;
+  setMessage(refs.highscoreStatus, `Lade Highscores für ${mode}...`, "info");
+
+  try {
+    const result = await getJson(`/api/highscores/${mode}`);
+    if (!result.ok || !result.json) {
+      setMessage(
+        refs.highscoreStatus,
+        result.bodyText || `Highscores konnten nicht geladen werden (${result.status}).`,
+        "error"
+      );
+      return;
+    }
+
+    const items = Array.isArray(result.json.items) ? result.json.items : [];
+    renderHighscores(items);
+    setMessage(refs.highscoreStatus, `${items.length} Einträge geladen (${mode}).`, "success");
+
+    if (manual && refs.mainStatus) {
+      refs.mainStatus.textContent = `Highscores (${mode}) aktualisiert.`;
+    }
+  } catch (error) {
+    setMessage(refs.highscoreStatus, "Highscore-Update fehlgeschlagen.", "error");
+    console.error(error);
+  }
+}
+
+// Wechselt den Highscore-Modus und lädt die zugehörigen Daten.
+function selectHighscoreMode(mode) {
+  if (!mode || !["Q5", "Q10", "Q20"].includes(mode)) {
+    return;
+  }
+
+  appState.selectedHighscoreMode = mode;
+  updateHighscoreTabsUi();
+  void refreshHighscores(true);
+}
+
+// Bindet alle UI-Events für den Highscore-Bereich.
+function bindHighscoreEvents() {
+  refs.highscoreTabQ5?.addEventListener("click", () => selectHighscoreMode("Q5"));
+  refs.highscoreTabQ10?.addEventListener("click", () => selectHighscoreMode("Q10"));
+  refs.highscoreTabQ20?.addEventListener("click", () => selectHighscoreMode("Q20"));
+
+  refs.highscoreBackLobby?.addEventListener("click", () => {
+    showView("lobby");
+  });
+
+  refs.navHighscores?.addEventListener("click", () => {
+    updateHighscoreTabsUi();
+    void refreshHighscores(false);
+  });
+}
+
 // Lädt einmalig den aktuellen Lobby-Snapshot vom Backend.
 async function fetchLobbySnapshot() {
   const result = await getJson("/api/lobby");
@@ -1198,9 +1317,11 @@ function initApp() {
   bindAuthFormEvents();
   bindControllerFormEvents();
   bindGameEvents();
+  bindHighscoreEvents();
   startLobbyPolling();
   startGameStatusPolling();
   void loadGameOptions();
+  updateHighscoreTabsUi();
 }
 
 initApp();
