@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import io.vertx.core.json.JsonArray;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -211,6 +212,45 @@ public class GameService {
 		this.questionTimerId = null;
 		this.evaluationTimerId = null;
 		this.questionPingResponses.clear();
+
+		if (!this.selectedCategories.isEmpty()) {
+			this.selectedCategories = new ArrayList<>(new LinkedHashSet<>(this.selectedCategories));
+			if (this.selectedCategories.stream().anyMatch(categoryId -> categoryId == null || categoryId <= 0)) {
+				onError.handle(new IllegalArgumentException("categories muss nur gültige category_id > 0 enthalten"));
+				return;
+			}
+
+			String placeholders = this.selectedCategories.stream().map(v -> "?").collect(Collectors.joining(","));
+			String validateSql = "SELECT COUNT(DISTINCT id) AS cnt FROM categories WHERE id IN (" + placeholders + ")";
+			List<Object> validateParams = new ArrayList<>(this.selectedCategories);
+
+			db.preparedQuery(validateSql).execute(Tuple.wrap(validateParams), validateAr -> {
+				if (validateAr.failed()) {
+					onError.handle(validateAr.cause());
+					return;
+				}
+
+				Row validationRow = validateAr.result().iterator().hasNext() ? validateAr.result().iterator().next() : null;
+				int existingCategories = validationRow == null ? 0 : (validationRow.getInteger("cnt") == null ? 0 : validationRow.getInteger("cnt"));
+				if (existingCategories != this.selectedCategories.size()) {
+					onError.handle(new IllegalArgumentException("Unbekannte Kategorien in categories. Bitte nur IDs aus /api/game/options verwenden."));
+					return;
+				}
+
+				startGameWithValidatedCategories(roundLength, players, onSuccess, onError);
+			});
+			return;
+		}
+
+		startGameWithValidatedCategories(roundLength, players, onSuccess, onError);
+	}
+
+	private void startGameWithValidatedCategories(
+			String roundLength,
+			List<String> players,
+			Handler<GameModel> onSuccess,
+			Handler<Throwable> onError
+	) {
 
 		int requiredQuestions = switch (roundLength) {
 			case "Q5" -> 5;

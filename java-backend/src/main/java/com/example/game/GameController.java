@@ -142,7 +142,14 @@ public class GameController implements HttpController {
                                 .end(game.toJson().encode());
                     },
                     cause -> {
-                        int status = cause instanceof IllegalStateException ? 409 : 500;
+                        int status;
+                        if (cause instanceof IllegalArgumentException) {
+                            status = 400;
+                        } else if (cause instanceof IllegalStateException) {
+                            status = 409;
+                        } else {
+                            status = 500;
+                        }
                         logger.warn("Spiel konnte nicht gestartet werden: {}", cause.getMessage());
                         ctx.response()
                                 .setStatusCode(status)

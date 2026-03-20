@@ -103,6 +103,7 @@ const appState = {
   currentUsername: null,
   selectedControllerId: null,
   availableControllers: [],
+  controllersPollTimerId: null,
   // Timer-ID für das 1s-Lobby-Polling (setInterval).
   lobbyPollTimerId: null,
   // Letzter bekannter Snapshot aus /api/lobby.
@@ -117,7 +118,6 @@ const appState = {
   // Letzter bekannter Spielstatus aus /api/game/status.
   gameStatus: null,
   gameStatusPollTimerId: null,
-  answeredQuestionIndex: null,
 
   // Highscore-Modus der aktiven Registerkarte.
   selectedHighscoreMode: "Q5",
@@ -192,10 +192,6 @@ function bindBasicUiEvents() {
   refs.navEvaluation?.addEventListener("click", () => showView("evaluation"));
   refs.navHighscores?.addEventListener("click", () => showView("highscores"));
 
-  refs.openWebcontroller?.addEventListener("click", () => {
-    window.open("http://localhost:81", "_blank", "popup,width=450,height=700");
-  });
-
   // Manueller Refresh laut Anforderung im Lobby-Panel.
   refs.refreshPlayersBtn?.addEventListener("click", () => {
     void refreshLobbyPlayers(true);
@@ -203,19 +199,25 @@ function bindBasicUiEvents() {
 
   // Öffnet den Web-Controller mit Username und Controller-ID in URL-Parametern.
   refs.openWebcontroller?.addEventListener("click", () => {
-    if (!appState.currentUsername || !appState.selectedControllerId) {
-      alert("Bitte erst einloggen und einen Controller wählen.");
-      return;
+    // Jeder Klick erzeugt bewusst eine neue Web-Controller-ID.
+    // Beim Connect publiziert der Web-Controller automatisch MQTT register,
+    // wodurch er in der DB als Controller erscheint.
+    const generatedControllerId = `web-${Math.random().toString(36).slice(2, 8)}`;
+    const params = new URLSearchParams({ controllerId: generatedControllerId });
+    if (appState.currentUsername) {
+      params.set("username", appState.currentUsername);
     }
-    const params = new URLSearchParams({
-      username: appState.currentUsername,
-      controllerId: appState.selectedControllerId,
-    });
+
     window.open(
       `http://localhost:81?${params.toString()}`,
       "_blank",
       "popup,width=450,height=700"
     );
+
+    // Kurz danach Liste aktualisieren (MQTT-Register braucht einen Moment).
+    window.setTimeout(() => {
+      void loadControllers(true);
+    }, 900);
   });
 }
 
@@ -464,9 +466,8 @@ async function loadGameOptions() {
       appState.selectedRoundLength = modes[0] || "Q5";
     }
 
-    appState.selectedDifficulties = Array.isArray(result.json.difficulties)
-      ? [...result.json.difficulties]
-      : [];
+    // Schwierigkeiten: standardmäßig keine Vorauswahl (alle Checkboxen aus).
+    appState.selectedDifficulties = [];
 
     // Catégories: par défaut aucune cochée (player doit choisir).
     appState.selectedCategories = [];
@@ -502,16 +503,29 @@ function renderControllerList() {
 
   appState.availableControllers.forEach((controller) => {
     const controllerId = controller.controller_id;
+    const isSelectable = controller.assigned_user_id === null && controller.status !== "OFFLINE";
     const row = document.createElement("button");
     row.type = "button";
-    row.className = "btn btn-outline-light w-100 text-start mb-2";
-    row.textContent = `${controllerId} (${controller.controller_type}, ${controller.status})`;
+    row.className = "controller-item";
+    row.disabled = !isSelectable;
 
-    if (appState.selectedControllerId === controllerId) {
+    const typeLabel = controller.controller_type === "HARDWARE" ? "Hardware-Controller" : "Web-Controller";
+    const stateLabel = isSelectable ? "Verfügbar" : "Belegt";
+
+    row.innerHTML = `
+      <div class="controller-item-title">🎮 ${typeLabel}</div>
+      <div class="controller-item-id">ID: ${controllerId}</div>
+      <span class="controller-item-state ${isSelectable ? "available" : "busy"}">${stateLabel}</span>
+    `;
+
+    if (appState.selectedControllerId === controllerId && isSelectable) {
       row.classList.add("active");
     }
 
     row.addEventListener("click", () => {
+      if (!isSelectable) {
+        return;
+      }
       appState.selectedControllerId = controllerId;
       renderControllerList();
       setMessage(refs.controllerMessage, `Controller selected: ${controllerId}`, "info");
@@ -541,19 +555,22 @@ function renderLobbyPlayers(players) {
 
   players.forEach((player) => {
     const card = document.createElement("div");
-    card.className = "mb-2 p-2 rounded border";
-    card.style.borderColor = "#475569";
-    card.style.background = "#0f172a";
+    card.className = "player-row";
 
     const username = player.username || "unknown";
     const controllerId = player.controllerId || "-";
-    const readyLabel = player.ready ? "READY" : "NOT READY";
-    const connectedLabel = player.connected ? "CONNECTED" : "DISCONNECTED";
+    const readyLabel = player.ready ? "Ready" : "Not Ready";
+    const connectedLabel = player.connected ? "Connected" : "Disconnected";
+    const statusClass = player.connected
+      ? (player.ready ? "ready" : "not-ready")
+      : "disconnected";
 
     card.innerHTML = `
-      <div class="fw-bold">${username}</div>
-      <div class="small text-muted">Controller: ${controllerId}</div>
-      <div class="small">${readyLabel} · ${connectedLabel}</div>
+      <div class="player-main">
+        <div class="player-name">${username}</div>
+        <div class="player-controller">🎮 ${controllerId}</div>
+      </div>
+      <div class="player-status-pill ${statusClass}">${player.connected ? readyLabel : connectedLabel}</div>
     `;
 
     refs.playersList.appendChild(card);
@@ -593,7 +610,10 @@ async function handleGameStartSubmit(event) {
       return;
     }
 
-    appState.answeredQuestionIndex = null;
+    // Nach Spielstart die Difficulty-Checkboxen wieder zurücksetzen (alle aus).
+    appState.selectedDifficulties = [];
+    renderDifficultyOptions();
+    updateQuestionCountLabel();
     setMessage(refs.gameStartMessage, "Spiel gestartet. Countdown läuft...", "success");
     if (refs.mainStatus) {
       refs.mainStatus.textContent = "Spielstart ausgelöst. Warte auf erste Frage...";
@@ -644,18 +664,14 @@ function renderGameQuestion(status) {
   if (refs.gameAnswerC) refs.gameAnswerC.textContent = `C) ${optionText.C}`;
   if (refs.gameAnswerD) refs.gameAnswerD.textContent = `D) ${optionText.D}`;
 
-  const alreadyAnswered = appState.answeredQuestionIndex === currentIndex;
-  const canAnswer = status?.state === "QUESTION" && !!currentQuestion && !alreadyAnswered;
   [refs.gameAnswerA, refs.gameAnswerB, refs.gameAnswerC, refs.gameAnswerD].forEach((button) => {
     if (button) {
-      button.disabled = !canAnswer;
+      button.disabled = true;
     }
   });
 
   if (refs.gameViewStatus) {
-    refs.gameViewStatus.textContent = alreadyAnswered
-      ? "Antwort gesendet. Warte auf Auswertung..."
-      : "Wähle eine Antwort (A–D).";
+    refs.gameViewStatus.textContent = "Antworten erfolgen über den Web-/Hardware-Controller.";
   }
 
   const startedAt = Number(status?.questionStartedAtEpochMs || 0);
@@ -670,7 +686,7 @@ function renderGameQuestion(status) {
     }
   }
 
-  if (refs.gameAnswerFeedback && appState.answeredQuestionIndex !== currentIndex) {
+  if (refs.gameAnswerFeedback) {
     refs.gameAnswerFeedback.textContent = "Warte auf Antwortauswertung...";
   }
 }
@@ -780,9 +796,35 @@ function renderFinalState(status) {
   }
 }
 
+// Sperrt/entsperrt die Lobby-Spielkonfiguration abhängig vom Game-State.
+function setLobbyConfigEnabled(enabled) {
+  const modeButtons = refs.gameModeButtons?.querySelectorAll(".mode-btn") || [];
+  modeButtons.forEach((button) => {
+    button.disabled = !enabled;
+  });
+
+  const categoryInputs = refs.gameCategoriesList?.querySelectorAll('input[type="checkbox"]') || [];
+  categoryInputs.forEach((input) => {
+    input.disabled = !enabled;
+  });
+
+  const difficultyInputs = refs.gameDifficultyList?.querySelectorAll('input[type="checkbox"]') || [];
+  difficultyInputs.forEach((input) => {
+    input.disabled = !enabled;
+  });
+
+  const startButton = refs.gameStartForm?.querySelector('#game-start-btn');
+  if (startButton) {
+    startButton.disabled = !enabled;
+  }
+}
+
 // Zentraler Renderer für /api/game/status.
 function applyGameStatusToUi(status) {
   const state = status?.state || "NO_GAME";
+
+  const lobbyConfigEnabled = state === "LOBBY" || state === "NO_GAME";
+  setLobbyConfigEnabled(lobbyConfigEnabled);
 
   if (state === "QUESTION") {
     showView("game");
@@ -850,51 +892,6 @@ function startGameStatusPolling() {
   }, 1000);
 }
 
-// Sendet eine Antwort (A/B/C/D) des eingeloggten Spielers.
-async function submitAnswer(option) {
-  const status = appState.gameStatus;
-  if (!status || status.state !== "QUESTION") {
-    return;
-  }
-
-  if (!appState.currentUsername) {
-    if (refs.gameAnswerFeedback) {
-      refs.gameAnswerFeedback.textContent = "Login erforderlich.";
-    }
-    return;
-  }
-
-  const currentIndex = Number(status.currentQuestionIndex ?? -1);
-  if (appState.answeredQuestionIndex === currentIndex) {
-    return;
-  }
-
-  try {
-    const result = await postJson("/api/game/answer", {
-      username: appState.currentUsername,
-      answer: option,
-    });
-
-    if (!result.ok) {
-      if (refs.gameAnswerFeedback) {
-        refs.gameAnswerFeedback.textContent = result.bodyText || `Antwort fehlgeschlagen (${result.status}).`;
-      }
-      return;
-    }
-
-    appState.answeredQuestionIndex = currentIndex;
-    if (refs.gameAnswerFeedback) {
-      refs.gameAnswerFeedback.textContent = `Antwort ${option} gesendet.`;
-    }
-    renderGameQuestion(status);
-  } catch (error) {
-    if (refs.gameAnswerFeedback) {
-      refs.gameAnswerFeedback.textContent = "Antwort konnte nicht gesendet werden.";
-    }
-    console.error(error);
-  }
-}
-
 // Bindet Events für Modusauswahl, Spielstart und Antwortbuttons.
 function bindGameEvents() {
   refs.gameModeButtons?.addEventListener("click", (event) => {
@@ -918,19 +915,6 @@ function bindGameEvents() {
   });
 
   refs.gameStartForm?.addEventListener("submit", handleGameStartSubmit);
-
-  refs.gameAnswerA?.addEventListener("click", () => {
-    void submitAnswer("A");
-  });
-  refs.gameAnswerB?.addEventListener("click", () => {
-    void submitAnswer("B");
-  });
-  refs.gameAnswerC?.addEventListener("click", () => {
-    void submitAnswer("C");
-  });
-  refs.gameAnswerD?.addEventListener("click", () => {
-    void submitAnswer("D");
-  });
 }
 
 // Markiert den aktiven Highscore-Tab (Q5/Q10/Q20).
@@ -1072,12 +1056,14 @@ function startLobbyPolling() {
 
 // Lädt verfügbare Controller vom Backend.
 // Aktuell werden nur freie Controller (assigned_user_id === null) angezeigt.
-async function loadControllers() {
+async function loadControllers(silent = false) {
   if (!refs.controllerList) {
     return;
   }
 
-  setMessage(refs.controllerMessage, "Loading controllers...", "info");
+  if (!silent) {
+    setMessage(refs.controllerMessage, "Loading controllers...", "info");
+  }
 
   try {
     const result = await getJson("/api/controllers");
@@ -1091,7 +1077,7 @@ async function loadControllers() {
     }
 
     appState.availableControllers = (result.json.controllers || []).filter(
-      (controller) => controller.assigned_user_id === null
+      (controller) => controller.assigned_user_id === null && controller.status !== "OFFLINE"
     );
 
     if (
@@ -1102,11 +1088,27 @@ async function loadControllers() {
     }
 
     renderControllerList();
-    setMessage(refs.controllerMessage, "Controllers loaded.", "success");
+    if (!silent) {
+      setMessage(refs.controllerMessage, "Controllers loaded.", "success");
+    }
   } catch (error) {
-    setMessage(refs.controllerMessage, "Controller loading failed.", "error");
+    if (!silent) {
+      setMessage(refs.controllerMessage, "Controller loading failed.", "error");
+    }
     console.error(error);
   }
+}
+
+// Aktualisiert die Controller-Liste alle 2 Sekunden.
+function startControllersPolling() {
+  if (appState.controllersPollTimerId) {
+    return;
+  }
+
+  void loadControllers(true);
+  appState.controllersPollTimerId = window.setInterval(() => {
+    void loadControllers(true);
+  }, 2000);
 }
 
 // Validiert nur, ob ein Controller ausgewählt wurde.
@@ -1304,6 +1306,7 @@ async function handleLoginSubmit(event) {
     }
 
     await loadControllers();
+    startControllersPolling();
   } catch (error) {
     setMessage(refs.loginMessage, "Login request failed.", "error");
     console.error(error);

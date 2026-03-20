@@ -63,11 +63,18 @@ services:
       MQTT_PORT: ${MQTT_BROKER_PORT}
       MQTT_USERNAME: ${MQTT_USERNAME}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
+      MQTT_MESSAGE_PREFIX: ${MQTT_MESSAGE_PREFIX}
     depends_on:
       mosquitto:
           condition: service_started
       mariadb:
           condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/game/status >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     restart: unless-stopped
 
 ##################################################################################
@@ -89,6 +96,9 @@ services:
   frontend:
     container_name: frontend
     image: nginx:latest
+    depends_on:
+      java-backend:
+        condition: service_healthy
     volumes:
       - ./frontend/nginx/conf.d:/etc/nginx/conf.d     # Stelle sicher, dass die Konfigurationsdatei vorhanden ist
       - ./frontend:/usr/share/nginx/html              # Frontend-Verzeichnis als Volume

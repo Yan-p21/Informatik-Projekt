@@ -148,6 +148,7 @@ public class MqttController {
                     boolean ready = readyPayload.getBoolean("ready", false);
 
                     JsonObject normalizedPayload = new JsonObject()
+                            .put("controllerId", playerIdFromTopic)
                             .put("username", username)
                             .put("ready", ready)
                             .put("timestamp", readyPayload.getValue("timestamp"));
