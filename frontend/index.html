@@ -89,5 +89,177 @@
               <div class="text-muted mb-3" id="main-status">
                 Schritt 1 aktiv: Registrierung. Login und Controller-Auswahl bauen wir als Nächstes.
               </div>
+
+              <div class="lobby-grid">
+                <div>
+                  <div id="game-setup-panel">
+                    <form id="game-start-form" class="lobby-setup-form">
+                      <h5 class="setup-title">Spiel-Konfiguration</h5>
+
+                      <section class="setup-block">
+                        <div class="setup-block-title">Spielmodus</div>
+                        <div id="game-mode-buttons" class="mode-buttons">
+                          <button type="button" class="mode-btn active" data-mode="Q5">5 Fragen</button>
+                          <button type="button" class="mode-btn" data-mode="Q10">10 Fragen</button>
+                          <button type="button" class="mode-btn" data-mode="Q20">20 Fragen</button>
+                        </div>
+                      </section>
+
+                      <section class="setup-block">
+                        <div class="setup-block-title">Kategorien (leicht, mittel, schwer)</div>
+                        <div id="game-categories-list" class="category-list mb-2">
+                          <div class="small text-muted">Kategorien werden geladen...</div>
+                        </div>
+                        <div class="question-count" id="game-question-count">Anzahl der Fragen: 0</div>
+                      </section>
+
+                      <section class="setup-block">
+                        <div class="setup-block-title">Schwierigkeiten</div>
+                        <div id="game-difficulty-list" class="difficulty-list">
+                          <div class="small text-muted">Schwierigkeiten werden geladen...</div>
+                        </div>
+                      </section>
+
+                      <button type="submit" class="btn thm-green setup-start-btn" id="game-start-btn">Spiel starten</button>
+                    </form>
+                    <div id="game-start-message" class="small mt-2"></div>
+                  </div>
+                </div>
+
+                <aside class="players-panel">
+                  <div class="players-card">
+                    <div class="players-header">
+                      <span>Aktive Spieler</span>
+                      <button type="button" class="players-refresh" id="refresh-players-btn" aria-label="Spieler aktualisieren">↻</button>
+                    </div>
+                    <div id="players-list" class="players-list">
+                      <div class="small text-muted">Noch keine Spieler geladen.</div>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </section>
+
+            <section id="view-game" class="main-view d-none">
+              <div class="game-stage">
+                <div class="game-top-row">
+                  <div id="game-progress-label" class="game-progress">🎯 Frage 0/0</div>
+                  <div id="game-timer-badge" class="game-timer">⏱ 0 Sekunden</div>
+                </div>
+
+                <div class="game-score-row">
+                  <div id="game-score-badge" class="game-score-badge">⭐ Punkte: 0</div>
+                </div>
+                <div id="game-view-status" class="game-subline">Warte auf laufendes Spiel...</div>
+
+                <div class="game-question-card">
+                  <div id="game-question-meta" class="game-question-meta">Kategorie: - | Schwierigkeit: -</div>
+                  <div id="game-question-text" class="game-question-text">Noch keine aktive Frage.</div>
+                </div>
+
+                <div class="game-answers-grid">
+                  <button type="button" class="game-answer answer-a" id="game-answer-a" disabled>A) -</button>
+                  <button type="button" class="game-answer answer-b" id="game-answer-b" disabled>B) -</button>
+                  <button type="button" class="game-answer answer-c" id="game-answer-c" disabled>C) -</button>
+                  <button type="button" class="game-answer answer-d" id="game-answer-d" disabled>D) -</button>
+                </div>
+
+                <div id="game-answer-feedback" class="game-answer-feedback">Warte auf Antwortauswertung...</div>
+              </div>
+            </section>
+
+            <section id="view-evaluation" class="main-view d-none">
+              <div class="evaluation-stage">
+                <div class="evaluation-title">Auswertung</div>
+                <div id="evaluation-status" class="evaluation-status">Warte auf Auswertungsdaten...</div>
+
+                <div class="evaluation-question-card">
+                  <div id="evaluation-meta" class="evaluation-meta">Kategorie: - | Schwierigkeit: -</div>
+                  <div id="evaluation-question" class="evaluation-question">Noch keine Frage verfügbar.</div>
+                  <div id="evaluation-correct" class="evaluation-correct">Richtige Antwort: -</div>
+                </div>
+
+                <div class="evaluation-table-wrap">
+                  <table class="evaluation-table">
+                    <thead>
+                      <tr>
+                        <th>Spieler</th>
+                        <th>Antwort</th>
+                        <th>Richtig</th>
+                        <th>Punkte</th>
+                        <th>Gesamt</th>
+                        <th>Zeit (ms)</th>
+                      </tr>
+                    </thead>
+                    <tbody id="evaluation-results-body">
+                      <tr>
+                        <td colspan="6" class="evaluation-empty">Keine Auswertungsdaten</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="evaluation-subtitle">Aktueller Punktestand</div>
+                <div class="evaluation-table-wrap">
+                  <table class="evaluation-table compact">
+                    <thead>
+                      <tr>
+                        <th>Spieler</th>
+                        <th>Punkte</th>
+                      </tr>
+                    </thead>
+                    <tbody id="evaluation-standings-body">
+                      <tr>
+                        <td colspan="2" class="evaluation-empty">Keine Punktedaten</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="view-highscores" class="main-view d-none">
+              <div class="highscore-stage">
+                <div class="highscore-tabs">
+                  <button type="button" class="highscore-tab active" data-mode="Q5" id="highscore-tab-q5">5 Fragen</button>
+                  <button type="button" class="highscore-tab" data-mode="Q10" id="highscore-tab-q10">10 Fragen</button>
+                  <button type="button" class="highscore-tab" data-mode="Q20" id="highscore-tab-q20">20 Fragen</button>
+                </div>
+
+                <div id="highscore-status" class="small text-muted highscore-status">Noch keine Highscores geladen.</div>
+
+                <div class="highscore-table-wrap">
+                  <table class="highscore-table">
+                    <thead>
+                      <tr>
+                        <th>Rank</th>
+                        <th>Spieler</th>
+                        <th>Punkte</th>
+                        <th>Datum / Zeit</th>
+                      </tr>
+                    </thead>
+                    <tbody id="highscore-table-body">
+                      <tr>
+                        <td colspan="4" class="highscore-empty">Keine Daten</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <button type="button" class="btn thm-green content-btn highscore-back" id="highscore-back-lobby">Zurück zur Lobby</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <nav class="bottom-nav">
+      <button class="nav-pill active" id="nav-lobby">Lobby</button>
+      <button class="nav-pill" id="nav-game">Spiel</button>
+      <button class="nav-pill" id="nav-evaluation">Auswertung</button>
+      <button class="nav-pill" id="open-webcontroller">Web-Controller</button>
+      <button class="nav-pill" id="nav-highscores">Highscores</button>
+    </nav>
   </body>
 </html>
