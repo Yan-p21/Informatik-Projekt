@@ -53,6 +53,10 @@ const refs = {
   controllerRemoveRfidBtn: document.getElementById("controller-remove-rfid-btn"),
   controllerContinueBtn: document.getElementById("controller-continue-btn"),
   controllerMessage: document.getElementById("controller-message"),
+
+  // Lobby-UI: Container für Spieler-Karten + manueller Refresh-Button.
+  playersList: document.getElementById("players-list"),
+  refreshPlayersBtn: document.getElementById("refresh-players-btn"),
 };
 
 // Globaler Frontend-Zustand.
@@ -62,6 +66,10 @@ const appState = {
   currentUsername: null,
   selectedControllerId: null,
   availableControllers: [],
+  // Timer-ID für das 1s-Lobby-Polling (setInterval).
+  lobbyPollTimerId: null,
+  // Letzter bekannter Snapshot aus /api/lobby.
+  lobbyPlayers: [],
 };
 
 // Alle View-Container als echte DOM-Elemente.
@@ -135,6 +143,11 @@ function bindBasicUiEvents() {
 
   refs.openWebcontroller?.addEventListener("click", () => {
     window.open("http://localhost:81", "_blank", "popup,width=450,height=700");
+  });
+
+  // Manueller Refresh laut Anforderung im Lobby-Panel.
+  refs.refreshPlayersBtn?.addEventListener("click", () => {
+    void refreshLobbyPlayers(true);
   });
 }
 
@@ -230,6 +243,88 @@ function renderControllerList() {
 
     refs.controllerList.appendChild(row);
   });
+}
+
+// Schritt 4: Rendert die Spielerliste in der Lobby.
+// Erwartetes Backend-Format pro Spieler:
+// { username, controllerId, ready, connected }
+function renderLobbyPlayers(players) {
+  if (!refs.playersList) {
+    return;
+  }
+
+  refs.playersList.innerHTML = "";
+
+  if (!players || players.length === 0) {
+    const placeholder = document.createElement("div");
+    placeholder.className = "small text-muted";
+    placeholder.textContent = "Noch keine Spieler geladen.";
+    refs.playersList.appendChild(placeholder);
+    return;
+  }
+
+  players.forEach((player) => {
+    const card = document.createElement("div");
+    card.className = "mb-2 p-2 rounded border";
+    card.style.borderColor = "#475569";
+    card.style.background = "#0f172a";
+
+    const username = player.username || "unknown";
+    const controllerId = player.controllerId || "-";
+    const readyLabel = player.ready ? "READY" : "NOT READY";
+    const connectedLabel = player.connected ? "CONNECTED" : "DISCONNECTED";
+
+    card.innerHTML = `
+      <div class="fw-bold">${username}</div>
+      <div class="small text-muted">Controller: ${controllerId}</div>
+      <div class="small">${readyLabel} · ${connectedLabel}</div>
+    `;
+
+    refs.playersList.appendChild(card);
+  });
+}
+
+// Lädt einmalig den aktuellen Lobby-Snapshot vom Backend.
+async function fetchLobbySnapshot() {
+  const result = await getJson("/api/lobby");
+  if (!result.ok || !result.json) {
+    throw new Error(result.bodyText || `Lobby request failed (${result.status})`);
+  }
+
+  return Array.isArray(result.json.players) ? result.json.players : [];
+}
+
+// Aktualisiert die Lobby-Spielerliste.
+// Bei manual=true wird zusätzlich eine kurze Statusmeldung gesetzt.
+async function refreshLobbyPlayers(manual = false) {
+  try {
+    const players = await fetchLobbySnapshot();
+    appState.lobbyPlayers = players;
+    renderLobbyPlayers(players);
+
+    if (manual && refs.mainStatus) {
+      refs.mainStatus.textContent = "Lobby manuell aktualisiert.";
+    }
+  } catch (error) {
+    if (manual && refs.mainStatus) {
+      refs.mainStatus.textContent = "Lobby-Update fehlgeschlagen.";
+    }
+    console.error(error);
+  }
+}
+
+// Startet das Polling der Lobby (alle 1 Sekunde), wie in der Beschreibung gefordert.
+function startLobbyPolling() {
+  // Schutz gegen mehrfaches Starten (z. B. bei erneutem Init).
+  if (appState.lobbyPollTimerId) {
+    return;
+  }
+
+  // Einmal sofort laden, danach im 1s-Intervall aktualisieren.
+  void refreshLobbyPlayers(false);
+  appState.lobbyPollTimerId = window.setInterval(() => {
+    void refreshLobbyPlayers(false);
+  }, 1000);
 }
 
 // Lädt verfügbare Controller vom Backend.
@@ -363,6 +458,8 @@ async function handleContinueToLobby() {
   if (refs.mainStatus) {
     refs.mainStatus.textContent = "Lobby joined. Waiting for game setup/start.";
   }
+
+  void refreshLobbyPlayers(false);
 }
 
 // Bindet die Klick-Events im Controller-Formular.
@@ -491,6 +588,7 @@ function initApp() {
   bindBasicUiEvents();
   bindAuthFormEvents();
   bindControllerFormEvents();
+  startLobbyPolling();
 }
 
 initApp();
