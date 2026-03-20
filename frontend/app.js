@@ -57,6 +57,35 @@ const refs = {
   // Lobby-UI: Container für Spieler-Karten + manueller Refresh-Button.
   playersList: document.getElementById("players-list"),
   refreshPlayersBtn: document.getElementById("refresh-players-btn"),
+
+  // Spiel-Setup (Lobby): Modi, Kategorien, Schwierigkeitsfilter und Start.
+  gameStartForm: document.getElementById("game-start-form"),
+  gameModeButtons: document.getElementById("game-mode-buttons"),
+  gameCategoriesList: document.getElementById("game-categories-list"),
+  gameDifficultyList: document.getElementById("game-difficulty-list"),
+  gameQuestionCount: document.getElementById("game-question-count"),
+  gameStartMessage: document.getElementById("game-start-message"),
+
+  // Spielansicht: Frage, Antworten, Timer und Feedback.
+  gameProgressLabel: document.getElementById("game-progress-label"),
+  gameTimerBadge: document.getElementById("game-timer-badge"),
+  gameScoreBadge: document.getElementById("game-score-badge"),
+  gameViewStatus: document.getElementById("game-view-status"),
+  gameQuestionMeta: document.getElementById("game-question-meta"),
+  gameQuestionText: document.getElementById("game-question-text"),
+  gameAnswerA: document.getElementById("game-answer-a"),
+  gameAnswerB: document.getElementById("game-answer-b"),
+  gameAnswerC: document.getElementById("game-answer-c"),
+  gameAnswerD: document.getElementById("game-answer-d"),
+  gameAnswerFeedback: document.getElementById("game-answer-feedback"),
+
+  // Auswertung: Detailtabelle pro Frage + laufender Punktestand.
+  evaluationStatus: document.getElementById("evaluation-status"),
+  evaluationMeta: document.getElementById("evaluation-meta"),
+  evaluationQuestion: document.getElementById("evaluation-question"),
+  evaluationCorrect: document.getElementById("evaluation-correct"),
+  evaluationResultsBody: document.getElementById("evaluation-results-body"),
+  evaluationStandingsBody: document.getElementById("evaluation-standings-body"),
 };
 
 // Globaler Frontend-Zustand.
@@ -70,6 +99,17 @@ const appState = {
   lobbyPollTimerId: null,
   // Letzter bekannter Snapshot aus /api/lobby.
   lobbyPlayers: [],
+
+  // Spielkonfiguration im Lobby-Setup.
+  selectedRoundLength: "Q5",
+  selectedCategories: [],
+  selectedDifficulties: [],
+  gameOptions: null,
+
+  // Letzter bekannter Spielstatus aus /api/game/status.
+  gameStatus: null,
+  gameStatusPollTimerId: null,
+  answeredQuestionIndex: null,
 };
 
 // Alle View-Container als echte DOM-Elemente.
@@ -167,6 +207,22 @@ function setMessage(element, message, type = "info") {
         : "#cbd5e1";
 }
 
+// Formatiert Punkte mit maximal 2 Nachkommastellen, ohne unnötige Nullen.
+function formatPoints(value) {
+  const numberValue = Number(value || 0);
+  return Number.isFinite(numberValue)
+    ? numberValue.toLocaleString("de-DE", { maximumFractionDigits: 2 })
+    : "0";
+}
+
+// Liest den eigenen aktuellen Punktestand aus dem playerScores-Objekt.
+function getOwnScore(playerScores) {
+  if (!playerScores || !appState.currentUsername) {
+    return 0;
+  }
+  return Number(playerScores[appState.currentUsername] || 0);
+}
+
 // HTTP-Helfer: POST mit JSON-Body, Rückgabe inkl. Status + Text.
 async function postJson(url, payload) {
   const response = await fetch(url, {
@@ -205,6 +261,185 @@ async function getJson(url) {
   }
 
   return { ok: response.ok, status: response.status, bodyText, json };
+}
+
+// Berechnet (nur für Anzeige) die verfügbare Fragenanzahl anhand
+// der ausgewählten Kategorien + Schwierigkeitsgrade.
+function calculateSelectableQuestionCount() {
+  const categories = appState.gameOptions?.categories || [];
+  if (!categories.length) {
+    return 0;
+  }
+
+  const activeCategories = appState.selectedCategories.length
+    ? categories.filter((cat) => appState.selectedCategories.includes(String(cat.id)))
+    : categories;
+
+  const difficulties = appState.selectedDifficulties.length
+    ? appState.selectedDifficulties
+    : ["EASY", "MEDIUM", "HARD"];
+
+  return activeCategories.reduce((sum, category) => {
+    let categorySum = 0;
+    if (difficulties.includes("EASY")) categorySum += Number(category.easyCount || 0);
+    if (difficulties.includes("MEDIUM")) categorySum += Number(category.mediumCount || 0);
+    if (difficulties.includes("HARD")) categorySum += Number(category.hardCount || 0);
+    return sum + categorySum;
+  }, 0);
+}
+
+// Aktualisiert den Text "Anzahl der Fragen" im Setup-Panel.
+function updateQuestionCountLabel() {
+  if (!refs.gameQuestionCount) {
+    return;
+  }
+
+  const count = calculateSelectableQuestionCount();
+  refs.gameQuestionCount.textContent = `Anzahl der Fragen: ${count}`;
+}
+
+// Rendert die auswählbaren Kategorien als Checkbox-Liste.
+function renderCategoryOptions() {
+  if (!refs.gameCategoriesList) {
+    return;
+  }
+
+  refs.gameCategoriesList.innerHTML = "";
+
+  const categories = appState.gameOptions?.categories || [];
+  if (!categories.length) {
+    refs.gameCategoriesList.innerHTML = '<div class="small text-muted">Keine Kategorien verfügbar.</div>';
+    return;
+  }
+
+  categories.forEach((category) => {
+    const id = String(category.id);
+    const wrapper = document.createElement("label");
+    wrapper.className = "form-check mb-1";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "form-check-input";
+    input.value = id;
+    input.checked = appState.selectedCategories.includes(id);
+    input.addEventListener("change", () => {
+      if (input.checked) {
+        appState.selectedCategories = [...appState.selectedCategories, id];
+      } else {
+        appState.selectedCategories = appState.selectedCategories.filter((entry) => entry !== id);
+      }
+      updateQuestionCountLabel();
+    });
+
+    const text = document.createElement("span");
+    text.className = "form-check-label";
+    text.textContent = `${category.name} (E:${category.easyCount} M:${category.mediumCount} H:${category.hardCount})`;
+
+    wrapper.appendChild(input);
+    wrapper.appendChild(text);
+    refs.gameCategoriesList.appendChild(wrapper);
+  });
+}
+
+// Rendert die auswählbaren Schwierigkeitsgrade als Checkbox-Liste.
+function renderDifficultyOptions() {
+  if (!refs.gameDifficultyList) {
+    return;
+  }
+
+  refs.gameDifficultyList.innerHTML = "";
+
+  const difficulties = appState.gameOptions?.difficulties || [];
+  if (!difficulties.length) {
+    refs.gameDifficultyList.innerHTML = '<div class="small text-muted">Keine Schwierigkeitsgrade verfügbar.</div>';
+    return;
+  }
+
+  difficulties.forEach((difficulty) => {
+    const wrapper = document.createElement("label");
+    wrapper.className = "form-check mb-1";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "form-check-input";
+    input.value = difficulty;
+    input.checked = appState.selectedDifficulties.includes(difficulty);
+    input.addEventListener("change", () => {
+      if (input.checked) {
+        appState.selectedDifficulties = [...appState.selectedDifficulties, difficulty];
+      } else {
+        appState.selectedDifficulties = appState.selectedDifficulties.filter((entry) => entry !== difficulty);
+      }
+      updateQuestionCountLabel();
+    });
+
+    const text = document.createElement("span");
+    text.className = "form-check-label";
+    text.textContent = difficulty;
+
+    wrapper.appendChild(input);
+    wrapper.appendChild(text);
+    refs.gameDifficultyList.appendChild(wrapper);
+  });
+}
+
+// Markiert den aktuell gewählten Modus-Button (Q5/Q10/Q20).
+function updateModeButtonsUi() {
+  if (!refs.gameModeButtons) {
+    return;
+  }
+
+  const buttons = refs.gameModeButtons.querySelectorAll(".mode-btn");
+  buttons.forEach((button) => {
+    const mode = button.getAttribute("data-mode");
+    button.classList.toggle("active", mode === appState.selectedRoundLength);
+  });
+}
+
+// Lädt Spieloptionen (Modi, Kategorien, Difficulty) für das Setup in der Lobby.
+async function loadGameOptions() {
+  if (!refs.gameStartMessage) {
+    return;
+  }
+
+  setMessage(refs.gameStartMessage, "Lade Spieloptionen...", "info");
+
+  try {
+    const result = await getJson("/api/game/options");
+    if (!result.ok || !result.json) {
+      setMessage(
+        refs.gameStartMessage,
+        result.bodyText || `Spieloptionen konnten nicht geladen werden (${result.status}).`,
+        "error"
+      );
+      return;
+    }
+
+    appState.gameOptions = result.json;
+
+    const modes = Array.isArray(result.json.modes) ? result.json.modes : ["Q5", "Q10", "Q20"];
+    if (!modes.includes(appState.selectedRoundLength)) {
+      appState.selectedRoundLength = modes[0] || "Q5";
+    }
+
+    appState.selectedDifficulties = Array.isArray(result.json.difficulties)
+      ? [...result.json.difficulties]
+      : [];
+
+    appState.selectedCategories = Array.isArray(result.json.categories)
+      ? result.json.categories.map((cat) => String(cat.id))
+      : [];
+
+    updateModeButtonsUi();
+    renderCategoryOptions();
+    renderDifficultyOptions();
+    updateQuestionCountLabel();
+
+    setMessage(refs.gameStartMessage, "Spieloptionen geladen.", "success");
+  } catch (error) {
+    setMessage(refs.gameStartMessage, "Laden der Spieloptionen fehlgeschlagen.", "error");
+    console.error(error);
+  }
 }
 
 // Schritt 3: Rendert die Liste verfügbarer Controller in die UI.
@@ -281,6 +516,379 @@ function renderLobbyPlayers(players) {
     `;
 
     refs.playersList.appendChild(card);
+  });
+}
+
+// Baut den Payload für POST /api/game/start aus der aktuellen UI-Auswahl.
+function buildGameStartPayload() {
+  const players = appState.lobbyPlayers
+    .filter((player) => player.connected)
+    .map((player) => player.username)
+    .filter(Boolean);
+
+  return {
+    roundLength: appState.selectedRoundLength,
+    categories: appState.selectedCategories.map((id) => Number(id)).filter((value) => Number.isFinite(value)),
+    difficulties: [...appState.selectedDifficulties],
+    players,
+  };
+}
+
+// Startet ein neues Spiel über REST und wechselt in die Spielansicht.
+async function handleGameStartSubmit(event) {
+  event.preventDefault();
+
+  const payload = buildGameStartPayload();
+  setMessage(refs.gameStartMessage, "Starte Spiel...", "info");
+
+  try {
+    const result = await postJson("/api/game/start", payload);
+    if (!result.ok) {
+      setMessage(
+        refs.gameStartMessage,
+        result.bodyText || `Spielstart fehlgeschlagen (${result.status}).`,
+        "error"
+      );
+      return;
+    }
+
+    appState.answeredQuestionIndex = null;
+    setMessage(refs.gameStartMessage, "Spiel gestartet. Countdown läuft...", "success");
+    if (refs.mainStatus) {
+      refs.mainStatus.textContent = "Spielstart ausgelöst. Warte auf erste Frage...";
+    }
+    showView("game");
+    await refreshGameStatus(false);
+  } catch (error) {
+    setMessage(refs.gameStartMessage, "Spielstart-Request fehlgeschlagen.", "error");
+    console.error(error);
+  }
+}
+
+// Rendert Frage, Antworten, Timer und eigenen Punktestand im Spiel-View.
+function renderGameQuestion(status) {
+  const currentQuestion = status?.currentQuestion || null;
+  const currentIndex = Number(status?.currentQuestionIndex ?? -1);
+  const totalQuestions = Number(String(status?.roundLength || "Q0").replace("Q", "")) || 0;
+
+  if (refs.gameProgressLabel) {
+    refs.gameProgressLabel.textContent = `🎯 Frage ${Math.max(0, currentIndex + 1)}/${totalQuestions}`;
+  }
+
+  const ownScore = getOwnScore(status?.playerScores);
+  if (refs.gameScoreBadge) {
+    refs.gameScoreBadge.textContent = `⭐ Punkte: ${formatPoints(ownScore)}`;
+  }
+
+  if (refs.gameQuestionMeta) {
+    refs.gameQuestionMeta.textContent = currentQuestion
+      ? `Kategorie: ${currentQuestion.category || "-"} | Schwierigkeit: ${currentQuestion.difficulty || "-"}`
+      : "Kategorie: - | Schwierigkeit: -";
+  }
+
+  if (refs.gameQuestionText) {
+    refs.gameQuestionText.textContent = currentQuestion?.questionText || "Noch keine aktive Frage.";
+  }
+
+  const options = currentQuestion?.options || {};
+  const optionText = {
+    A: options.A || "-",
+    B: options.B || "-",
+    C: options.C || "-",
+    D: options.D || "-",
+  };
+
+  if (refs.gameAnswerA) refs.gameAnswerA.textContent = `A) ${optionText.A}`;
+  if (refs.gameAnswerB) refs.gameAnswerB.textContent = `B) ${optionText.B}`;
+  if (refs.gameAnswerC) refs.gameAnswerC.textContent = `C) ${optionText.C}`;
+  if (refs.gameAnswerD) refs.gameAnswerD.textContent = `D) ${optionText.D}`;
+
+  const alreadyAnswered = appState.answeredQuestionIndex === currentIndex;
+  const canAnswer = status?.state === "QUESTION" && !!currentQuestion && !alreadyAnswered;
+  [refs.gameAnswerA, refs.gameAnswerB, refs.gameAnswerC, refs.gameAnswerD].forEach((button) => {
+    if (button) {
+      button.disabled = !canAnswer;
+    }
+  });
+
+  if (refs.gameViewStatus) {
+    refs.gameViewStatus.textContent = alreadyAnswered
+      ? "Antwort gesendet. Warte auf Auswertung..."
+      : "Wähle eine Antwort (A–D).";
+  }
+
+  const startedAt = Number(status?.questionStartedAtEpochMs || 0);
+  const durationSeconds = Number(status?.questionDurationSeconds || 30);
+  if (refs.gameTimerBadge) {
+    if (startedAt > 0 && status?.state === "QUESTION") {
+      const elapsedSeconds = Math.max(0, (Date.now() - startedAt) / 1000);
+      const remaining = Math.max(0, Math.ceil(durationSeconds - elapsedSeconds));
+      refs.gameTimerBadge.textContent = `⏱ ${remaining} Sekunden`;
+    } else {
+      refs.gameTimerBadge.textContent = "⏱ -";
+    }
+  }
+
+  if (refs.gameAnswerFeedback && appState.answeredQuestionIndex !== currentIndex) {
+    refs.gameAnswerFeedback.textContent = "Warte auf Antwortauswertung...";
+  }
+}
+
+// Rendert Auswertungsdaten einer Frage inkl. Tabellen.
+function renderEvaluation(status) {
+  const currentQuestion = status?.currentQuestion || null;
+  const evaluation = status?.evaluation || {};
+
+  if (refs.evaluationStatus) {
+    refs.evaluationStatus.textContent = "Auswertung der aktuellen Frage.";
+  }
+
+  if (refs.evaluationMeta) {
+    refs.evaluationMeta.textContent = currentQuestion
+      ? `Kategorie: ${currentQuestion.category || "-"} | Schwierigkeit: ${currentQuestion.difficulty || "-"}`
+      : "Kategorie: - | Schwierigkeit: -";
+  }
+
+  if (refs.evaluationQuestion) {
+    refs.evaluationQuestion.textContent = currentQuestion?.questionText || "Noch keine Frage verfügbar.";
+  }
+
+  if (refs.evaluationCorrect) {
+    refs.evaluationCorrect.textContent = `Richtige Antwort: ${evaluation.correctOption || "-"}`;
+  }
+
+  if (refs.evaluationResultsBody) {
+    refs.evaluationResultsBody.innerHTML = "";
+    const results = Array.isArray(evaluation.results) ? evaluation.results : [];
+
+    if (!results.length) {
+      refs.evaluationResultsBody.innerHTML = '<tr><td colspan="6" class="evaluation-empty">Keine Auswertungsdaten</td></tr>';
+    } else {
+      results.forEach((resultRow) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${resultRow.username || "-"}</td>
+          <td>${resultRow.selectedOption || "-"}</td>
+          <td>${resultRow.correct ? "Ja" : "Nein"}</td>
+          <td>${formatPoints(resultRow.pointsAwarded)}</td>
+          <td>${formatPoints(resultRow.totalPoints)}</td>
+          <td>${resultRow.responseTimeMs ?? "-"}</td>
+        `;
+        refs.evaluationResultsBody.appendChild(row);
+      });
+    }
+  }
+
+  if (refs.evaluationStandingsBody) {
+    refs.evaluationStandingsBody.innerHTML = "";
+    const scores = status?.playerScores || {};
+    const standings = Object.entries(scores).sort((a, b) => Number(b[1]) - Number(a[1]));
+
+    if (!standings.length) {
+      refs.evaluationStandingsBody.innerHTML = '<tr><td colspan="2" class="evaluation-empty">Keine Punktedaten</td></tr>';
+    } else {
+      standings.forEach(([username, points]) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${username}</td><td>${formatPoints(points)}</td>`;
+        refs.evaluationStandingsBody.appendChild(row);
+      });
+    }
+  }
+}
+
+// Rendert den END/ABORTED-Zustand in der Auswertung, inkl. finalem Stand.
+function renderFinalState(status) {
+  if (refs.evaluationStatus) {
+    refs.evaluationStatus.textContent = status?.state === "ABORTED"
+      ? "Spiel wurde abgebrochen."
+      : "Spiel beendet.";
+  }
+
+  if (refs.evaluationMeta) {
+    refs.evaluationMeta.textContent = "Kategorie: - | Schwierigkeit: -";
+  }
+
+  if (refs.evaluationQuestion) {
+    refs.evaluationQuestion.textContent = "Finaler Spielstand";
+  }
+
+  if (refs.evaluationCorrect) {
+    refs.evaluationCorrect.textContent = "Richtige Antwort: -";
+  }
+
+  if (refs.evaluationResultsBody) {
+    refs.evaluationResultsBody.innerHTML = '<tr><td colspan="6" class="evaluation-empty">Keine weitere Frage aktiv</td></tr>';
+  }
+
+  if (refs.evaluationStandingsBody) {
+    refs.evaluationStandingsBody.innerHTML = "";
+
+    const finalResults = Array.isArray(status?.finalResults)
+      ? [...status.finalResults].sort((a, b) => Number(b.totalPoints) - Number(a.totalPoints))
+      : [];
+
+    if (!finalResults.length) {
+      refs.evaluationStandingsBody.innerHTML = '<tr><td colspan="2" class="evaluation-empty">Keine Punktedaten</td></tr>';
+    } else {
+      finalResults.forEach((entry) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${entry.username || "-"}</td><td>${formatPoints(entry.totalPoints)}</td>`;
+        refs.evaluationStandingsBody.appendChild(row);
+      });
+    }
+  }
+}
+
+// Zentraler Renderer für /api/game/status.
+function applyGameStatusToUi(status) {
+  const state = status?.state || "NO_GAME";
+
+  if (state === "QUESTION") {
+    showView("game");
+    renderGameQuestion(status);
+    return;
+  }
+
+  if (state === "EVALUATION") {
+    showView("evaluation");
+    renderEvaluation(status);
+    return;
+  }
+
+  if (state === "END" || state === "ABORTED") {
+    showView("evaluation");
+    renderFinalState(status);
+    return;
+  }
+
+  if (state === "COUNTDOWN") {
+    showView("lobby");
+    if (refs.mainStatus) {
+      refs.mainStatus.textContent = "Countdown läuft...";
+    }
+    return;
+  }
+
+  if (state === "LOBBY" || state === "NO_GAME") {
+    if (refs.gameViewStatus) {
+      refs.gameViewStatus.textContent = "Warte auf laufendes Spiel...";
+    }
+  }
+}
+
+// Lädt den aktuellen Spielstatus einmalig und aktualisiert die UI.
+async function refreshGameStatus(manual = false) {
+  try {
+    const result = await getJson("/api/game/status");
+    if (!result.ok || !result.json) {
+      if (manual && refs.mainStatus) {
+        refs.mainStatus.textContent = "Spielstatus konnte nicht geladen werden.";
+      }
+      return;
+    }
+
+    appState.gameStatus = result.json;
+    applyGameStatusToUi(result.json);
+  } catch (error) {
+    if (manual && refs.mainStatus) {
+      refs.mainStatus.textContent = "Spielstatus-Update fehlgeschlagen.";
+    }
+    console.error(error);
+  }
+}
+
+// Startet Polling für den Spielfluss (QUESTION/EVALUATION/END ...).
+function startGameStatusPolling() {
+  if (appState.gameStatusPollTimerId) {
+    return;
+  }
+
+  void refreshGameStatus(false);
+  appState.gameStatusPollTimerId = window.setInterval(() => {
+    void refreshGameStatus(false);
+  }, 1000);
+}
+
+// Sendet eine Antwort (A/B/C/D) des eingeloggten Spielers.
+async function submitAnswer(option) {
+  const status = appState.gameStatus;
+  if (!status || status.state !== "QUESTION") {
+    return;
+  }
+
+  if (!appState.currentUsername) {
+    if (refs.gameAnswerFeedback) {
+      refs.gameAnswerFeedback.textContent = "Login erforderlich.";
+    }
+    return;
+  }
+
+  const currentIndex = Number(status.currentQuestionIndex ?? -1);
+  if (appState.answeredQuestionIndex === currentIndex) {
+    return;
+  }
+
+  try {
+    const result = await postJson("/api/game/answer", {
+      username: appState.currentUsername,
+      answer: option,
+    });
+
+    if (!result.ok) {
+      if (refs.gameAnswerFeedback) {
+        refs.gameAnswerFeedback.textContent = result.bodyText || `Antwort fehlgeschlagen (${result.status}).`;
+      }
+      return;
+    }
+
+    appState.answeredQuestionIndex = currentIndex;
+    if (refs.gameAnswerFeedback) {
+      refs.gameAnswerFeedback.textContent = `Antwort ${option} gesendet.`;
+    }
+    renderGameQuestion(status);
+  } catch (error) {
+    if (refs.gameAnswerFeedback) {
+      refs.gameAnswerFeedback.textContent = "Antwort konnte nicht gesendet werden.";
+    }
+    console.error(error);
+  }
+}
+
+// Bindet Events für Modusauswahl, Spielstart und Antwortbuttons.
+function bindGameEvents() {
+  refs.gameModeButtons?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+
+    const button = target.closest(".mode-btn");
+    if (!button) {
+      return;
+    }
+
+    const mode = button.getAttribute("data-mode");
+    if (!mode) {
+      return;
+    }
+
+    appState.selectedRoundLength = mode;
+    updateModeButtonsUi();
+  });
+
+  refs.gameStartForm?.addEventListener("submit", handleGameStartSubmit);
+
+  refs.gameAnswerA?.addEventListener("click", () => {
+    void submitAnswer("A");
+  });
+  refs.gameAnswerB?.addEventListener("click", () => {
+    void submitAnswer("B");
+  });
+  refs.gameAnswerC?.addEventListener("click", () => {
+    void submitAnswer("C");
+  });
+  refs.gameAnswerD?.addEventListener("click", () => {
+    void submitAnswer("D");
   });
 }
 
@@ -460,6 +1068,7 @@ async function handleContinueToLobby() {
   }
 
   void refreshLobbyPlayers(false);
+  await loadGameOptions();
 }
 
 // Bindet die Klick-Events im Controller-Formular.
@@ -582,13 +1191,16 @@ function initApp() {
 
   if (refs.mainStatus) {
     refs.mainStatus.textContent =
-      "Registrierung/Login und Controller-Bindung werden schrittweise aktiviert.";
+      "Registrierung/Login, Controller-Bindung und Spielfluss sind aktiviert.";
   }
 
   bindBasicUiEvents();
   bindAuthFormEvents();
   bindControllerFormEvents();
+  bindGameEvents();
   startLobbyPolling();
+  startGameStatusPolling();
+  void loadGameOptions();
 }
 
 initApp();
