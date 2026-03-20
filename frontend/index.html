@@ -8,179 +8,86 @@
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=20260312s" />
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <script defer src="./app.js"></script>
     <script defer src="./mqtt-testing.js"></script>
   </head>
   <body>
-    <div class="container mt-5">
-      <h1 class="text-center thm-dark-green p-3">Game API Test</h1>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">Create Object</h5>
-          <form id="create-form">
-            <div class="mb-3">
-              <label for="create-message" class="form-label">Message</label>
-              <input
-                type="text"
-                class="form-control"
-                id="create-message"
-                required
-              />
-            </div>
-            <button type="submit" class="btn thm-green">Create</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">Update Object</h5>
-          <form id="update-form">
-            <div class="mb-3">
-              <label for="update-id" class="form-label">ID</label>
-              <input
-                type="number"
-                class="form-control"
-                id="update-id"
-                required
-              />
-            </div>
-            <div class="mb-3">
-              <label for="update-message" class="form-label">Message</label>
-              <input
-                type="text"
-                class="form-control"
-                id="update-message"
-                required
-              />
-            </div>
-            <button type="submit" class="btn thm-green">Update</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">Delete Object</h5>
-          <form id="delete-form">
-            <div class="mb-3">
-              <label for="delete-id" class="form-label">ID</label>
-              <input
-                type="number"
-                class="form-control"
-                id="delete-id"
-                required
-              />
-            </div>
-            <button type="submit" class="btn thm-green">Delete</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">Objects</h5>
-          <button class="btn thm-green mb-3" id="fetch-objects">
-            Fetch Objects
-          </button>
-          <ul id="objects-list" class="list-group"></ul>
-        </div>
-      </div>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">Webcontroller</h5>
-          <button class="btn thm-green mb-3" id="open-webcontroller">
-            Open Webcontroller
-          </button>
-        </div>
-      </div>
-
-      <div class="card thm-light-green mb-3">
-        <div class="card-body">
-          <h5 class="card-title">MQTT Test Area</h5>
-
-          <div class="mb-3">
-            <label for="mqtt-broker" class="form-label">MQTT Broker URL</label>
-            <input
-              type="text"
-              class="form-control"
-              id="mqtt-broker"
-              value="ws://localhost:9001"
-              required
-            />
+    <div class="app-layout">
+      <aside class="left-sidebar">
+        <div class="auth-card">
+          <div class="auth-header">
+            <span id="auth-title">🎮 Quiz-Game Login</span>
           </div>
+          <div class="auth-body">
+            <div class="prev-label" id="auth-prev">PREV</div>
+            <form id="register-form">
+              <label for="reg-username" class="form-label">Benutzername</label>
+              <input type="text" class="form-control mb-2" id="reg-username" placeholder="Benutzername wählen" required />
 
-          <div class="mb-3">
-            <label for="mqtt-username" class="form-label"
-              >Username (optional)</label
-            >
-            <input
-              type="text"
-              class="form-control"
-              id="mqtt-username"
-              value="your_mqtt_username"
-            />
+              <label for="reg-rfid" class="form-label">RFID-Karte (optional)</label>
+              <input type="text" class="form-control mb-2" id="reg-rfid" placeholder="Karten-ID, bspw.: 04 9C 64 D2" />
+
+              <label for="reg-password" class="form-label">Passwort</label>
+              <input type="password" class="form-control mb-2" id="reg-password" placeholder="Passwort eingeben" required />
+
+              <label for="reg-password2" class="form-label">Passwort wiederholen</label>
+              <input type="password" class="form-control mb-3" id="reg-password2" placeholder="Passwort wiederholen" required />
+
+              <div class="auth-actions">
+                <button type="submit" class="btn thm-green">Registrieren</button>
+                <button type="button" class="btn thm-green" id="show-login-btn" onclick="document.getElementById('register-form').classList.add('d-none');document.getElementById('login-form').classList.remove('d-none');document.getElementById('auth-title').textContent='🎮 Quiz-Game Login';">Zurück zum Login</button>
+              </div>
+
+              <div id="reg-message" class="small mt-2"></div>
+            </form>
+
+            <form id="login-form" class="d-none">
+              <label for="login-username" class="form-label">Benutzername</label>
+              <input type="text" class="form-control mb-2" id="login-username" placeholder="Benutzername eingeben" required />
+
+              <label for="login-password" class="form-label">Passwort</label>
+              <input type="password" class="form-control mb-3" id="login-password" placeholder="Passwort eingeben" required />
+
+              <div class="auth-actions">
+                <button type="submit" class="btn thm-green">Login</button>
+                <button type="button" class="btn btn-secondary" id="show-register-btn">Zurück zur Registrierung</button>
+              </div>
+
+              <div id="login-message" class="small mt-2"></div>
+            </form>
+
+            <form id="controller-form" class="d-none">
+              <p class="form-label mb-2">Wähle einen verfügbaren Controller aus:</p>
+
+              <div id="controller-list" class="controller-list mb-3">
+                <div class="small text-muted" id="controller-list-status">Controller werden geladen...</div>
+              </div>
+
+              <label for="controller-rfid" class="form-label">Eigene RFID-Karte anpassen</label>
+              <input type="text" class="form-control mb-3" id="controller-rfid" placeholder="Karten-ID, bspw.: 04 9C 64 D2" />
+
+              <div class="auth-actions wrap">
+                <button type="button" class="btn thm-green" id="controller-save-btn">Speichern</button>
+                <button type="button" class="btn btn-secondary" id="controller-remove-rfid-btn">RFID entfernen</button>
+                <button type="button" class="btn thm-green" id="controller-continue-btn">Weiter zur Lobby</button>
+                <button type="button" class="btn thm-green" id="controller-back-btn" onclick="document.getElementById('controller-form').classList.add('d-none');document.getElementById('login-form').classList.remove('d-none');document.getElementById('auth-title').textContent='🎮 Quiz-Game Login';">Zurück</button>
+              </div>
+
+              <div id="controller-message" class="small mt-2"></div>
+            </form>
           </div>
-
-          <div class="mb-3">
-            <label for="mqtt-password" class="form-label"
-              >Password (optional)</label
-            >
-            <input
-              type="password"
-              class="form-control"
-              id="mqtt-password"
-              value="your_mqtt_password"
-            />
-          </div>
-
-          <button class="btn thm-dark-green mb-3" id="mqtt-connect-btn">
-            Connect MQTT
-          </button>
-          <button class="btn btn-danger mb-3" id="mqtt-disconnect-btn">
-            Disconnect MQTT
-          </button>
-
-          <hr />
-
-          <div class="mb-3">
-            <label for="mqtt-topic" class="form-label">MQTT Topic</label>
-            <input
-              type="text"
-              class="form-control"
-              id="mqtt-topic"
-              placeholder="z.B. test/topic"
-              required
-            />
-          </div>
-
-          <div class="mb-3">
-            <label for="mqtt-message" class="form-label">Message</label>
-            <input
-              type="text"
-              class="form-control"
-              id="mqtt-message"
-              placeholder="Nachricht eingeben"
-              required
-            />
-          </div>
-
-          <button class="btn thm-green mb-3" id="mqtt-publish-btn">
-            Publish Message
-          </button>
-
-          <h6>Received Messages:</h6>
-          <div
-            id="mqtt-messages-box"
-            class="border rounded p-2"
-            style="height: 200px; overflow-y: scroll; background-color: #f5f5f5"
-          ></div>
         </div>
-      </div>
-    </div>
+      </aside>
+
+      <main class="main-panel">
+        <div class="panel-card">
+          <div class="panel-header" id="panel-header">🏛 Lobby</div>
+          <div class="panel-body">
+            <section id="view-lobby" class="main-view">
+              <div class="text-muted mb-3" id="main-status">
+                Schritt 1 aktiv: Registrierung. Login und Controller-Auswahl bauen wir als Nächstes.
+              </div>
   </body>
 </html>
