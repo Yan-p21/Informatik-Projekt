@@ -146,10 +146,28 @@ public class MainVerticle extends AbstractVerticle {
             }
 
             String username = payload.getString("username");
+            if (username != null) {
+                username = username.trim();
+            }
+            String controllerId = payload.getString("controllerId");
             boolean ready = payload.getBoolean("ready", false);
             boolean success = lobby.setPlayerReady(username, ready);
+
+            // Fallback: Falls Username nicht exakt im Lobby-Map-Key vorhanden ist,
+            // versuche über controllerId den verbundenen Spieler aufzulösen.
+            if (!success && controllerId != null && !controllerId.isBlank()) {
+                String resolvedUsername = lobby.getConnectedUsernameByControllerId(controllerId);
+                if (resolvedUsername != null && !resolvedUsername.isBlank()) {
+                    success = lobby.setPlayerReady(resolvedUsername, ready);
+                }
+            }
+
             if (!success) {
-                logger.warn("MQTT ready ignored: player '{}' not found in lobby", username);
+                logger.warn(
+                        "MQTT ready ignored: player='{}', controllerId='{}' not found in lobby",
+                        username,
+                        controllerId
+                );
             }
         });
 

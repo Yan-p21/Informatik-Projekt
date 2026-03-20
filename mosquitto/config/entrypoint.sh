@@ -12,6 +12,9 @@ else
   echo "Password file already exists."
 fi
 
+chmod 600 /mosquitto/config/passwordfile || true
+chown mosquitto:mosquitto /mosquitto/config/passwordfile || true
+
 
 # Run the original Mosquitto command
 echo "Starting Mosquitto..."
