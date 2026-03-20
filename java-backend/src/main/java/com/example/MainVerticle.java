@@ -47,6 +47,15 @@ public class MainVerticle extends AbstractVerticle {
 
         setupHttpVerticle(http);
 
+        // Periodic heartbeat checker: every 10 seconds, mark controllers offline if 2 heartbeats missed (20s)
+        vertx.setPeriodic(10_000, id -> {
+            JDBCPool pool = DatabaseClient.getInstance();
+            if (pool != null) {
+                PlayerService playerService = new PlayerService(vertx, new PlayerRepository(pool));
+                playerService.checkOfflineControllers();
+            }
+        });
+
         logger.info("🚀 Alle Verticles und GameStateManager gestartet.");
 
         startPromise.complete();
@@ -74,6 +83,75 @@ public class MainVerticle extends AbstractVerticle {
         GameService gameService = new GameService(vertx, pool);
         HighscoreRepository highscoreRepository = new HighscoreRepository(pool);
         HighscoreService highscoreService = new HighscoreService(highscoreRepository);
+
+        vertx.eventBus().consumer("game.mqtt.answer", msg -> {
+            Object body = msg.body();
+            if (!(body instanceof JsonObject payload)) {
+                logger.warn("game.mqtt.answer payload is not a JsonObject");
+                return;
+            }
+
+            String username = payload.getString("username");
+            String answer = payload.getString("answer");
+
+            gameService.submitAnswer(username, answer,
+                    ok -> logger.debug("MQTT answer processed for user={}", username),
+                    err -> logger.warn("MQTT answer rejected for user={}: {}", username, err.getMessage()));
+        });
+
+        vertx.eventBus().consumer("game.pre-question-ping-response", msg -> {
+            Object body = msg.body();
+            if (!(body instanceof JsonObject payload)) {
+                logger.warn("game.pre-question-ping-response payload is not a JsonObject");
+                return;
+            }
+
+            String username = payload.getString("username");
+            gameService.recordPreQuestionPingResponse(username);
+        });
+
+        vertx.eventBus().consumer("controller.mqtt.register", msg -> {
+            Object body = msg.body();
+            if (!(body instanceof JsonObject payload)) {
+                logger.warn("controller.mqtt.register payload is not a JsonObject");
+                return;
+            }
+
+            String controllerId = payload.getString("controllerId");
+            String controllerType = payload.getString("controllerType", "HARDWARE");
+            playerService.registerControllerFromMqtt(controllerId, controllerType);
+        });
+
+        vertx.eventBus().consumer("controller.mqtt.pong", msg -> {
+            Object body = msg.body();
+            if (!(body instanceof JsonObject payload)) {
+                logger.warn("controller.mqtt.pong payload is not a JsonObject");
+                return;
+            }
+
+            String controllerId = payload.getString("controllerId");
+            String username = payload.getString("username");
+
+            playerService.updateHeartbeatByControllerId(controllerId);
+            if (username != null && !username.isBlank()) {
+                gameService.recordPreQuestionPingResponse(username);
+            }
+        });
+
+        vertx.eventBus().consumer("lobby.mqtt.ready", msg -> {
+            Object body = msg.body();
+            if (!(body instanceof JsonObject payload)) {
+                logger.warn("lobby.mqtt.ready payload is not a JsonObject");
+                return;
+            }
+
+            String username = payload.getString("username");
+            boolean ready = payload.getBoolean("ready", false);
+            boolean success = lobby.setPlayerReady(username, ready);
+            if (!success) {
+                logger.warn("MQTT ready ignored: player '{}' not found in lobby", username);
+            }
+        });
 
 
 
