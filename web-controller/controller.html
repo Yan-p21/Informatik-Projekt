@@ -10,6 +10,7 @@
       name="viewport"
       content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
+    <script src="/env.js"></script>
   </head>
 
   <script src="/env.js"></script>
@@ -20,35 +21,47 @@
     console.log("MQTT_PASSWORD: ", window.__ENV__.MQTT_PASSWORD);
     console.log("MQTT_MESSAGE_PREFIX: ", window.__ENV__.MQTT_MESSAGE_PREFIX);
   </script>
+
   <body>
-    <h1>Webcontroller <small id="controllerId">(id)</small></h1>
+    <h1>Web Controller <small id="controllerId">(id)</small></h1>
+
     <div class="lcd-display">
-      <div class="lcd-line"></div>
-      <div class="lcd-line"></div>
-      <div class="lcd-line"></div>
+      <div class="lcd-line" id="lcdLine1">Player: <span id="playerName">-</span></div>
+      <div class="lcd-line" id="lcdLine2">Status: <span id="playerStatus">Not ready</span></div>
+      <div class="lcd-line" id="lcdLine3">Points: <span id="playerPoints">0</span></div>
     </div>
 
-    <div class="controller-container">
+    <button id="readyToggle" class="ready-toggle" type="button">Set Ready</button>
+
+    <section class="controller-container" aria-label="Answer buttons">
       <button
         class="color-button green"
         data-color="green"
+        data-option="A"
         data-tone="329"
-      ></button>
+      >A</button>
+
       <button
         class="color-button red"
         data-color="red"
+        data-option="B"
         data-tone="261"
-      ></button>
+      >B</button>
+
       <button
         class="color-button yellow"
         data-color="yellow"
+        data-option="C"
         data-tone="392"
-      ></button>
+      >C</button>
+
       <button
         class="color-button blue"
         data-color="blue"
+        data-option="D"
         data-tone="195"
-      ></button>
-    </div>
+      >D</button>
+    </section>
   </body>
+  
 </html>
