@@ -7,8 +7,8 @@ const answerButtons = Array.from(document.querySelectorAll('.color-button'));
 
 // Extract controller ID and player name from URL parameters or generate a new controller ID if not present
 const params = new URLSearchParams(window.location.search);
-let controllerId = params.get('id');
-let playerName = params.get('username') || null;
+let controllerId = params.get('id') || params.get('controllerId');
+let playerName = params.get('username') || params.get('playerName') || null;
 
 if (!controllerId) {
     controllerId = `web-${Math.random().toString(36).substring(2, 8)}`;
@@ -20,6 +20,11 @@ if (!controllerId) {
 }
 
 controllerIdElement.textContent = controllerId;
+
+// Set player name if provided in URL params.
+if (playerName) {
+    setPlayerName(playerName);
+}
 
 const mqttMessagePrefix = window.__ENV__.MQTT_MESSAGE_PREFIX || 'group-40/';
 const mqttBrokerUrl = window.__ENV__.MQTT_BROKER_URL || 'localhost';
