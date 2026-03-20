@@ -200,6 +200,23 @@ function bindBasicUiEvents() {
   refs.refreshPlayersBtn?.addEventListener("click", () => {
     void refreshLobbyPlayers(true);
   });
+
+  // Öffnet den Web-Controller mit Username und Controller-ID in URL-Parametern.
+  refs.openWebcontroller?.addEventListener("click", () => {
+    if (!appState.currentUsername || !appState.selectedControllerId) {
+      alert("Bitte erst einloggen und einen Controller wählen.");
+      return;
+    }
+    const params = new URLSearchParams({
+      username: appState.currentUsername,
+      controllerId: appState.selectedControllerId,
+    });
+    window.open(
+      `http://localhost:81?${params.toString()}`,
+      "_blank",
+      "popup,width=450,height=700"
+    );
+  });
 }
 
 // Einheitliche Nachrichtenanzeige für Status/Error/Success.
@@ -451,9 +468,8 @@ async function loadGameOptions() {
       ? [...result.json.difficulties]
       : [];
 
-    appState.selectedCategories = Array.isArray(result.json.categories)
-      ? result.json.categories.map((cat) => String(cat.id))
-      : [];
+    // Catégories: par défaut aucune cochée (player doit choisir).
+    appState.selectedCategories = [];
 
     updateModeButtonsUi();
     renderCategoryOptions();
