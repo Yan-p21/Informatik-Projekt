@@ -30,6 +30,20 @@ const refs = {
   navEvaluation: document.getElementById("nav-evaluation"),
   navHighscores: document.getElementById("nav-highscores"),
   openWebcontroller: document.getElementById("open-webcontroller"),
+
+  regUsername: document.getElementById("reg-username"),
+  regPassword: document.getElementById("reg-password"),
+  regPassword2: document.getElementById("reg-password2"),
+  regRfid: document.getElementById("reg-rfid"),
+  regMessage: document.getElementById("reg-message"),
+
+  loginUsername: document.getElementById("login-username"),
+  loginPassword: document.getElementById("login-password"),
+  loginMessage: document.getElementById("login-message"),
+};
+
+const appState = {
+  currentUsername: null,
 };
 
 const allViews = Object.values(VIEWS)
@@ -98,6 +112,123 @@ function bindBasicUiEvents() {
   });
 }
 
+function setMessage(element, message, type = "info") {
+  if (!element) {
+    return;
+  }
+
+  element.textContent = message || "";
+  element.style.color =
+    type === "error"
+      ? "#fca5a5"
+      : type === "success"
+        ? "#86efac"
+        : "#cbd5e1";
+}
+
+async function postJson(url, payload) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const bodyText = await response.text();
+  return { ok: response.ok, status: response.status, bodyText };
+}
+
+async function handleRegisterSubmit(event) {
+  event.preventDefault();
+
+  const username = refs.regUsername?.value?.trim();
+  const password = refs.regPassword?.value || "";
+  const password2 = refs.regPassword2?.value || "";
+  const rfid = refs.regRfid?.value?.trim() || null;
+
+  if (!username || !password) {
+    setMessage(refs.regMessage, "Username and password are required.", "error");
+    return;
+  }
+
+  if (password !== password2) {
+    setMessage(refs.regMessage, "Passwords do not match.", "error");
+    return;
+  }
+
+  setMessage(refs.regMessage, "Registering...", "info");
+
+  try {
+    const result = await postJson("/api/register", {
+      username,
+      password,
+      rfid_uid: rfid,
+    });
+
+    if (!result.ok) {
+      setMessage(
+        refs.regMessage,
+        result.bodyText || `Registration failed (${result.status}).`,
+        "error"
+      );
+      return;
+    }
+
+    setMessage(refs.regMessage, "Registration successful. Please log in.", "success");
+    if (refs.loginUsername) {
+      refs.loginUsername.value = username;
+    }
+    if (refs.registerForm) {
+      refs.registerForm.reset();
+    }
+    showAuthForm("login");
+  } catch (error) {
+    setMessage(refs.regMessage, "Registration request failed.", "error");
+    console.error(error);
+  }
+}
+
+async function handleLoginSubmit(event) {
+  event.preventDefault();
+
+  const username = refs.loginUsername?.value?.trim();
+  const password = refs.loginPassword?.value || "";
+
+  if (!username || !password) {
+    setMessage(refs.loginMessage, "Username and password are required.", "error");
+    return;
+  }
+
+  setMessage(refs.loginMessage, "Logging in...", "info");
+
+  try {
+    const result = await postJson("/api/login", { username, password });
+
+    if (!result.ok) {
+      setMessage(
+        refs.loginMessage,
+        result.bodyText || `Login failed (${result.status}).`,
+        "error"
+      );
+      return;
+    }
+
+    appState.currentUsername = username;
+    setMessage(refs.loginMessage, "Login successful.", "success");
+    showAuthForm("controller");
+    if (refs.mainStatus) {
+      refs.mainStatus.textContent = "Login successful. Select and bind a controller.";
+    }
+  } catch (error) {
+    setMessage(refs.loginMessage, "Login request failed.", "error");
+    console.error(error);
+  }
+}
+
+function bindAuthFormEvents() {
+  refs.registerForm?.addEventListener("submit", handleRegisterSubmit);
+  refs.loginForm?.addEventListener("submit", handleLoginSubmit);
+}
+
 function initApp() {
   showAuthForm("register");
   showView("lobby");
@@ -108,6 +239,7 @@ function initApp() {
   }
 
   bindBasicUiEvents();
+  bindAuthFormEvents();
 }
 
 initApp();
