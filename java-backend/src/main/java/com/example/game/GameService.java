@@ -34,6 +34,9 @@ public class GameService {
 	private final Map<String, AnswerSubmission> currentAnswers = new ConcurrentHashMap<>();
 	private final Set<Long> usedQuestionIds = ConcurrentHashMap.newKeySet();
 	private final Map<String, Double> timeBucketFactors = new ConcurrentHashMap<>();
+	// Pre-question-ping response tracking: players who responded within 3 seconds
+	private final Set<String> questionPingResponses = ConcurrentHashMap.newKeySet();
+	private Long prequestionPingTimeoutTimerId = null;
    //konstruktor lädt die Faktoren für die Zeit-Buckets aus der DB, damit sie bei der Punkteberechnung verwendet werden können
     public GameService(Vertx vertx, JDBCPool db) {
 		this.vertx = vertx;
@@ -207,6 +210,7 @@ public class GameService {
 		this.currentAnswers.clear();
 		this.questionTimerId = null;
 		this.evaluationTimerId = null;
+		this.questionPingResponses.clear();
 
 		int requiredQuestions = switch (roundLength) {
 			case "Q5" -> 5;
@@ -588,7 +592,17 @@ public class GameService {
 		// Vor der nächsten Frage wird automatisch ein Pre-Question-Ping ausgelöst.
 		// Der Ping läuft parallel zur 3-Sekunden-EVALUATION-Phase, damit der Rundenrhythmus
 		// nicht verlängert wird.
+		questionPingResponses.clear();
 		publishPreQuestionPingForCurrentPlayers();
+
+		// Nach 3 Sekunden: Alle Controller die NICHT geantwortet haben, werden von active players entfernt
+		if (prequestionPingTimeoutTimerId != null) {
+			vertx.cancelTimer(prequestionPingTimeoutTimerId);
+		}
+		prequestionPingTimeoutTimerId = vertx.setTimer(3000, id -> {
+			prequestionPingTimeoutTimerId = null;
+			handlePreQuestionPingTimeout();
+		});
 
 		evaluationTimerId = vertx.setTimer(3000, id -> advanceAfterEvaluation());
 	}
@@ -733,6 +747,52 @@ public class GameService {
 					.put("timeoutMs", 3000)
 					.put("controllerIds", controllerIds));
 		});
+	}
+
+	public void recordPreQuestionPingResponse(String username) {
+		if (currentGame == null || username == null || username.isBlank()) {
+			return;
+		}
+
+		if (!currentGame.getPlayers().contains(username)) {
+			logger.debug("Pre-question-ping response ignored for non-active player: {}", username);
+			return;
+		}
+
+		questionPingResponses.add(username);
+		logger.debug("Pre-question-ping response recorded from: {}", username);
+	}
+
+	private void handlePreQuestionPingTimeout() {
+		if (currentGame == null) {
+			return;
+		}
+
+		List<String> activeBeforePing = new ArrayList<>(currentGame.getPlayers());
+		int removedCount = 0;
+
+		for (String username : activeBeforePing) {
+			if (questionPingResponses.contains(username)) {
+				continue;
+			}
+
+			boolean removed = currentGame.removeActivePlayer(username);
+			if (!removed) {
+				continue;
+			}
+
+			removedCount++;
+			logger.warn("Player '{}' did not respond to pre-question-ping, marked disconnected", username);
+			vertx.eventBus().publish("lobby.player.disconnected", new JsonObject()
+					.put("username", username)
+					.put("reason", "pre-question-ping-timeout"));
+		}
+
+		if (removedCount > 0) {
+			publishGameLifecycleEvent("pre_question_ping_timeout", new JsonObject()
+					.put("removedCount", removedCount)
+					.put("remainingPlayers", currentGame.getPlayers().size()));
+		}
 	}
 	// Diese Methode wird nach der EVALUATION-Phase aufgerufen, um entweder die nächste Frage zu laden oder das Spiel zu beenden, wenn alle Fragen gespielt wurden.
 	private void advanceAfterEvaluation() {

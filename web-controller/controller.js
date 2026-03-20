@@ -2,7 +2,7 @@
 const controllerIdElement = document.getElementById('controllerId');
 const params = new URLSearchParams(window.location.search);
 let controllerId = params.get('id');
-let mqttMessagePrefix = window.__ENV__.MQTT_MESSAGE_PREFIX || 'game/';
+let mqttMessagePrefix = window.__ENV__.MQTT_MESSAGE_PREFIX || 'group-40/';
 
 
 // Generate controller id and append to URL if not given
@@ -45,15 +45,37 @@ client.on('connect', () => {
     client.subscribe(mqttMessagePrefix + 'game/#', err => {
         if (err) console.error('❌ Subscribe Fehler:', err);
     });
+    client.subscribe(mqttMessagePrefix + 'player/' + controllerId + '/result', err => {
+        if (err) console.error('❌ Subscribe Fehler:', err);
+    });
+    client.subscribe(mqttMessagePrefix + 'controller/' + controllerId + '/ping', err => {
+        if (err) console.error('❌ Subscribe Fehler:', err);
+    });
 });
 
 client.on('message', (topic, message) => {
     const msg = message.toString();
     console.log(`📥 Message received [${topic}]:`, msg);
+
+    if (topic === mqttMessagePrefix + 'controller/' + controllerId + '/ping') {
+        let parsed = {};
+        try {
+            parsed = JSON.parse(msg);
+        } catch (e) {
+            parsed = {};
+        }
+        client.publish(
+            mqttMessagePrefix + 'controller/' + controllerId + '/pong',
+            JSON.stringify({ requestId: parsed.requestId, ts: Date.now(), username: controllerId })
+        );
+    }
 });
 
-function publishMessage(message) {
-    client.publish(mqttMessagePrefix + 'game/start', message);
+function publishAnswer(selectedOption) {
+    client.publish(
+        mqttMessagePrefix + 'player/' + controllerId + '/answer',
+        JSON.stringify({ selectedOption, timestamp: Date.now(), username: controllerId })
+    );
 }
 
 function updateLCD(textLine1, textLine2, textLine3) {
@@ -68,7 +90,8 @@ updateLCD('Welcome', 'to the', 'Game');
 document.querySelectorAll('.color-button').forEach(button => {
     button.addEventListener('click', () => {
         const color = button.getAttribute('data-color');
-        publishMessage(`ID:${controllerId} ${color} pressed!`);
+        const optionByColor = { green: 'A', red: 'B', yellow: 'C', blue: 'D' };
+        publishAnswer(optionByColor[color] || 'A');
 
         // audio feedback
         const tone = parseInt(button.getAttribute('data-tone'), 10);
