@@ -1,15 +1,15 @@
 :root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-soft: #334155;
-  --text: #e5e7eb;
-  --muted: #94a3b8;
-  --border: #475569;
+  --bg: #2f3b4f;
+  --surface: #44546e;
+  --surface-soft: #566783;
+  --text: #eef2f7;
+  --muted: #c8d3e2;
+  --border: #73849f;
   --accent: #64a12d;
   --accent-dark: #30572d;
   --danger: #b91c1c;
   --warning: #d97706;
-  --shadow: 0 10px 24px rgba(2, 6, 23, 0.5);
+  --shadow: 0 10px 24px rgba(15, 23, 42, 0.35);
 }
 
 * {
@@ -83,19 +83,19 @@ body {
 .form-control {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #0f172a;
+  background: #35445a;
   color: var(--text);
 }
 
 .form-control:focus {
   border-color: #9ac56d;
   box-shadow: 0 0 0 0.2rem rgba(100, 161, 45, 0.2);
-  background: #0f172a;
+  background: #35445a;
   color: var(--text);
 }
 
 .form-control::placeholder {
-  color: #94a3b8;
+  color: #c1cad8;
 }
 
 .auth-actions {
@@ -176,7 +176,7 @@ body {
 .mode-btn {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #0f172a;
+  background: #3a4a61;
   color: var(--text);
   padding: 8px 12px;
   font-weight: 600;
@@ -218,7 +218,7 @@ body {
   width: 32px;
   height: 32px;
   line-height: 1;
-  background: #0f172a;
+  background: #3a4a61;
   color: var(--text);
 }
 
@@ -253,7 +253,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 6px 12px;
-  background: #0f172a;
+  background: #3a4a61;
   color: var(--text);
   font-weight: 600;
 }
@@ -288,7 +288,7 @@ body {
 .evaluation-correct {
   margin-top: 10px;
   font-weight: 700;
-  color: var(--accent-dark);
+  color: #a8d06e;
 }
 
 .game-answers-grid {
@@ -300,7 +300,7 @@ body {
 .game-answer {
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: #0f172a;
+  background: #3a4a61;
   color: var(--text);
   padding: 12px;
   text-align: left;
@@ -331,7 +331,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: auto;
-  background: #0f172a;
+  background: #3a4a61;
 }
 
 .evaluation-table,
@@ -356,7 +356,7 @@ body {
 
 .evaluation-table th,
 .highscore-table th {
-  color: #cbd5e1;
+  color: #d7e0eb;
 }
 
 .evaluation-empty,
@@ -373,7 +373,7 @@ body {
 .highscore-tab {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #0f172a;
+  background: #3a4a61;
   color: var(--text);
   padding: 8px 12px;
   font-weight: 700;
@@ -396,7 +396,7 @@ body {
   right: 0;
   bottom: 0;
   z-index: 30;
-  background: rgba(15, 23, 42, 0.92);
+  background: rgba(47, 59, 79, 0.92);
   border-top: 1px solid var(--border);
   display: flex;
   gap: 8px;
@@ -407,7 +407,7 @@ body {
 
 .nav-pill {
   border: 1px solid var(--border);
-  background: #1e293b;
+  background: #44546e;
   color: var(--text);
   border-radius: 999px;
   padding: 8px 14px;
