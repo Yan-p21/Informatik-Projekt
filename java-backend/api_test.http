@@ -1,0 +1,267 @@
+@baseurl=http://localhost:8080/
+## register user
+POST {{baseurl}}api/register
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "password": "testpassword",
+    "rfid_uid": "ivan123",
+    "display_name": "Iv"
+}
+
+### login user
+POST {{baseurl}}api/login
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "password": "testpassword"
+}
+
+### set/update rfid for user
+POST {{baseurl}}api/user/rfid
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "rfid_uid": "new123"
+}
+
+### remove rfid from user
+DELETE {{baseurl}}api/user/rfid
+Content-Type: application/json
+
+{
+    "username": "ivan"
+}
+
+
+### ==================================================
+### CONTROLLERS / PLAYER DEVICE
+### ==================================================
+
+### Register controller (WEB or HARDWARE)
+### Erwartet: 201 + JSON mit controller_id
+POST {{baseurl}}/api/controller/register
+Content-Type: application/json
+
+{
+     "controllerType": "WEB",
+     "user_id": 7
+}
+
+### Register controller (HARDWARE)
+### Erwartet: 201 + JSON mit controller_id
+POST {{baseurl}}/api/controller/register
+Content-Type: application/json
+
+{
+     "controllerType": "HARDWARE",
+     "user_id": null
+}
+
+### Heartbeat-Check für Player
+POST {{baseurl}}/api/player/heartbeat
+Content-Type: application/json
+
+{
+    "controller_id": "test123"
+}
+
+### Bind controller to user
+### Erwartet: 200 + JSON mit ok=true, user_id, controller_id
+POST {{baseurl}}/api/controller/bind
+Content-Type: application/json
+
+{
+    "user_id": 7,
+    "controller_id": "e048babd-ee8e-4a96-acee-923c602b5aaa"
+}
+
+### Get all controllers
+### Erwartet: 200 + JSON mit Liste von Controllern
+GET {{baseurl}}/api/controllers
+
+### Get lobby info
+GET {{baseurl}}/api/lobby
+
+
+### user joins lobby with controller
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "",
+    "controllerId": "ctrl-123"
+}
+
+### user sets ready status in lobby
+POST {{baseurl}}/api/lobby/ready
+Content-Type: application/json
+
+{
+    "username": "mila",
+    "ready": true
+}
+
+### user leaves lobby (disconnects)
+POST {{baseurl}}/api/lobby/leave
+Content-Type: application/json
+
+{
+    "username": "ivan"
+}
+
+
+### Pre-question ping (no active controllers in lobby)
+### Erwartet: 200 + pingedControllers=0
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
+### Join lobby player for pre-question-ping tests
+### Erwartet: 200/201
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "controllerId": "ctrl-123"
+}
+
+### Pre-question ping directly after join (usually no disconnect)
+### Erwartet: 200 + timeoutMs=3000
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
+### Send heartbeat for controller to update last_seen_at
+### Erwartet: 200
+POST {{baseurl}}/api/player/heartbeat
+Content-Type: application/json
+
+{
+    "controller_id": "ctrl-123"
+}
+
+### Pre-question ping after heartbeat
+### Erwartet: 200 + disconnectedControllerIds (abhängig vom Timing)
+POST {{baseurl}}/api/lobby/pre-question-ping
+Content-Type: application/json
+
+{}
+
+### Get game options
+### Erwartet: 200 + JSON mit modes, difficulties, categories
+GET {{baseurl}}/api/game/options
+
+### Start game
+### Erwartet: 200 + JSON mit Spielinformationen
+POST {{baseurl}}/api/game/start
+Content-Type: application/json
+
+{
+    "roundLength": "Q5",
+    "difficulties": ["EASY", "MEDIUM"],
+    "categories": [1, 2],
+    "players": ["ivan"]
+}
+
+### Spieler reicht eine Antwort ein
+POST {{baseurl}}/api/game/answer
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "gameId": "game-1",
+    "questionId": "question-1",
+    "answer": "A"
+}
+### Spielstatus abfragen
+GET {{baseurl}}/api/game/status
+
+### Lobby zurücksetzen
+POST {{baseurl}}/api/game/reset
+Content-Type: application/json
+
+{}
+
+
+### ==================================================
+### HIGHSCORES
+### ==================================================
+
+### Get highscores for Q5 (valid mode)
+### Erwartet: 200 + { mode, count, items[] } trié par points DESC puis createdAt ASC
+GET {{baseurl}}/api/highscores/Q5
+
+### Get highscores for Q10 (valid mode)
+### Erwartet: 200
+GET {{baseurl}}/api/highscores/Q10
+
+### Get highscores for Q20 (valid mode)
+### Erwartet: 200
+GET {{baseurl}}/api/highscores/Q20
+
+### Get highscores with invalid mode
+### Erwartet: 400 + { error: "...Q5, Q10 oder Q20..." }
+GET {{baseurl}}/api/highscores/Q15
+
+
+### --------------------------------------------------
+### Scenario check: disconnected player should still be persisted in highscores
+### --------------------------------------------------
+
+### 1) Register optional second user for scenario
+POST {{baseurl}}api/register
+Content-Type: application/json
+
+{
+    "username": "mila",
+    "password": "testpassword",
+    "rfid_uid": "mila123",
+    "display_name": "Mila"
+}
+
+### 2) Join lobby with two players (adjust controllerId to existing ones)
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "ivan",
+    "controllerId": "7263f0dc-e3b1-4e85-92e4-e5b77cd27db0"
+}
+
+### Join second player
+POST {{baseurl}}/api/lobby/join
+Content-Type: application/json
+
+{
+    "username": "mila",
+    "controllerId": "123:ABC:DEF"
+}
+
+### 3) Start short game with both players
+POST {{baseurl}}/api/game/start
+Content-Type: application/json
+
+{
+    "roundLength": "Q5",
+    "difficulties": ["EASY", "MEDIUM", "HARD"],
+    "categories": [1, 2],
+    "players": ["ivan", "mila"]
+}
+
+### 4) Simulate one disconnect during game (lobby-side disconnect)
+POST {{baseurl}}/api/lobby/leave
+Content-Type: application/json
+
+{
+    "username": "mila"
+}
+
+### 5) After game end, verify highscores contain persisted entries from that session
+GET {{baseurl}}/api/highscores/Q5
